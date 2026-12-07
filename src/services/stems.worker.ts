@@ -81,7 +81,11 @@ async function init(provider:'auto'|'wasm'){
    ort:ort.ort,
    sessionOptions:{
     executionProviders:[backend],
-    graphOptimizationLevel:'basic',
+    // HTDemucs constants are aggressively expanded by ORT 'basic'/'all' graph
+    // optimizations. In WASM this can exhaust the 4GB linear-memory limit
+    // during OrtRun (std::bad_alloc), even for a few seconds of audio.
+    // Disabling optimization trades some speed for predictable model memory.
+    graphOptimizationLevel:'disabled',
     enableCpuMemArena:false,
     enableMemPattern:false
    },

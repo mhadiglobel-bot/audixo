@@ -2,7 +2,8 @@ import { DemucsProcessor } from 'demucs-web'
 
 const model='https://huggingface.co/timcsy/demucs-web-onnx/resolve/92e33df61cfc9eb820272aaa62d2ef6dcf4d950d/htdemucs_embedded.onnx'
 const checksum='e5e425c17683f163a472462eb5f5a4ffcd11c31858d57fbd0833b012d8b88077'
-const post=(message:unknown,transfers:Transferable[]=[])=>self.postMessage(message,transfers)
+const post=(message:unknown,transfers:Transferable[]=[])=>
+ (self as unknown as {postMessage:(data:unknown,transfer:Transferable[])=>void}).postMessage(message,transfers)
 type Job={type:'init';provider:'auto'|'wasm'}|{type:'chunk';left:Float32Array;right:Float32Array;cropStart:number;cropLength:number;index:number}
 type Pair={left:Float32Array;right:Float32Array}
 type Four={vocals:Pair;drums:Pair;bass:Pair;other:Pair}

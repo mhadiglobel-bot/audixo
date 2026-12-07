@@ -1,24 +1,83 @@
 import { encodeWav } from '../editor/encoder'
+import {STEM_NAMES,StemWavWriter,planStemWindows} from './stemChunks'
 export type LocalStem={name:string;blob:Blob;energy:number;mode:'ai'|'quick';peaks:number[]}
 export type StemProgress={phase:string;message:string;progress:number;provider?:string}
-type WorkerResult={result:any;accelerator:string}
-
-function workerAttempt(left:Float32Array,right:Float32Array,provider:'auto'|'wasm',onProgress:(p:StemProgress)=>void,signal?:AbortSignal):Promise<WorkerResult>{
+type Pair={left:Float32Array;right:Float32Array}
+type Four={vocals:Pair;drums:Pair;bass:Pair;other:Pair}
+type WorkerEvent={phase:string;index?:number;result?:Four;stage?:string;message?:string;progress?:number;provider?:string}
+function workerAttempt(decoded:AudioBuffer,provider:'auto'|'wasm',onProgress:(p:StemProgress)=>void,signal?:AbortSignal):Promise<LocalStem[]>{
  return new Promise((resolve,reject)=>{
-  const worker=new Worker(new URL('./stems.worker.ts',import.meta.url),{type:'module'});let settled=false,startupTimer:ReturnType<typeof setTimeout>,overallTimer:ReturnType<typeof setTimeout>
-  const clean=()=>{clearTimeout(startupTimer);clearTimeout(overallTimer);worker.terminate();signal?.removeEventListener('abort',cancel)}
-  const fail=(err:Error)=>{if(settled)return;settled=true;clean();reject(err)},cancel=()=>fail(new DOMException('Cancelled','AbortError'))
-  const armStartup=(ms:number,code=provider==='auto'?'GPU_START_TIMEOUT':'LOCAL_START_TIMEOUT')=>{clearTimeout(startupTimer);startupTimer=setTimeout(()=>fail(new Error(code)),ms)}
-  // Model download is ~172 MB. A 20–30 second startup watchdog used to kill
-  // perfectly healthy first runs on normal connections. Give download/engine
-  // startup separate windows, then let actual separation report progress.
-  armStartup(75_000)
-  const seconds=left.length/44100
-  const cap=provider==='auto'?Math.min(20*60_000,Math.max(10*60_000,seconds*2600)):Math.min(24*60_000,Math.max(12*60_000,seconds*3600))
-  overallTimer=setTimeout(()=>fail(new Error('SEPARATION_TIMEOUT')),cap)
-  signal?.addEventListener('abort',cancel,{once:true});worker.onerror=e=>fail(new Error(e.message||'The local stem engine could not start.'))
-  worker.onmessage=({data})=>{if(data.phase==='done'){if(settled)return;settled=true;clean();resolve({result:data.result,accelerator:data.accelerator});return}if(data.phase==='error'){const issue=new Error(data.message);(issue as Error&{stage?:string}).stage=data.stage;fail(issue);return}if(data.phase==='separate')clearTimeout(startupTimer);else if(data.phase==='model')armStartup(330_000,'MODEL_DOWNLOAD_TIMEOUT');else if(data.phase==='engine')armStartup(75_000);else if(data.phase==='init')armStartup(90_000);onProgress(data)}
-  const l=left.slice(),r=right.slice();worker.postMessage({left:l,right:r,provider},[l.buffer,r.buffer])
+  if(signal?.aborted){reject(new DOMException('Cancelled','AbortError'));return}
+  const worker=new Worker(new URL('./stems.worker.ts',import.meta.url),{type:'module'})
+  const windows=planStemWindows(decoded.length)
+  const sourceL=decoded.getChannelData(0),sourceR=decoded.getChannelData(Math.min(1,decoded.numberOfChannels-1))
+  const writers=STEM_NAMES.map(()=>new StemWavWriter(decoded.length))
+  let settled=false,index=0,ready=false
+  let startupTimer:ReturnType<typeof setTimeout>|undefined
+  let overallTimer:ReturnType<typeof setTimeout>|undefined
+  let chunkTimer:ReturnType<typeof setTimeout>|undefined
+  const cleanup=()=>{clearTimeout(startupTimer);clearTimeout(overallTimer);clearTimeout(chunkTimer);worker.terminate();signal?.removeEventListener('abort',cancel)}
+  const fail=(e:Error)=>{if(settled)return;settled=true;cleanup();reject(e)}
+  const cancel=()=>fail(new DOMException('Cancelled','AbortError'))
+  const armStartup=(ms:number,code:string)=>{clearTimeout(startupTimer);startupTimer=setTimeout(()=>fail(new Error(code)),ms)}
+  const armChunk=()=>{clearTimeout(chunkTimer);chunkTimer=setTimeout(()=>fail(new Error('SEPARATION_TIMEOUT')),360_000)}
+  overallTimer=setTimeout(()=>fail(new Error('SEPARATION_TIMEOUT')),Math.min(60*60_000,Math.max(15*60_000,decoded.duration*14_000)))
+  armStartup(95_000,provider==='auto'?'GPU_START_TIMEOUT':'LOCAL_START_TIMEOUT')
+  const sendNext=()=>{
+   if(settled)return
+   if(index>=windows.length)return
+   const w=windows[index],left=sourceL.slice(w.readStart,w.readEnd),right=sourceR.slice(w.readStart,w.readEnd)
+   armChunk()
+   worker.postMessage({type:'chunk',index,left,right,cropStart:w.start-w.readStart,cropLength:w.end-w.start},[left.buffer,right.buffer])
+  }
+  signal?.addEventListener('abort',cancel,{once:true})
+  worker.onerror=e=>fail(new Error(e.message||'AI worker crashed. The browser may not have enough available memory.'))
+  worker.onmessage=({data}:{data:WorkerEvent})=>{
+   if(settled)return
+   if(data.phase==='error'){
+    const error=new Error(data.message||'The real AI model failed.')
+    ;(error as Error&{stage?:string}).stage=data.stage
+    fail(error);return
+   }
+   if(data.phase==='ready'){
+    if(ready)return
+    ready=true;clearTimeout(startupTimer)
+    onProgress({phase:'separate',message:'Model loaded · processing real AI stems in small windows…',progress:0,provider:data.provider})
+    sendNext();return
+   }
+   if(data.phase==='part'){
+    if(!ready||data.index!==index||!data.result){fail(new Error('AI output arrived out of order. Please retry.'));return}
+    try{
+     const r=data.result,v=r.vocals
+     const d=suppressVocalBleed(r.drums.left,r.drums.right,v.left,v.right,.48)
+     const b=suppressVocalBleed(r.bass.left,r.bass.right,v.left,v.right,.42)
+     const o=suppressVocalBleed(r.other.left,r.other.right,v.left,v.right,.58)
+     const n=v.left.length
+     if(n!==windows[index].end-windows[index].start)throw Error('AI returned incorrect audio length.')
+     const mL=new Float32Array(n),mR=new Float32Array(n)
+     for(let i=0;i<n;i++){mL[i]=d.left[i]+b.left[i]+o.left[i];mR[i]=d.right[i]+b.right[i]+o.right[i]}
+     const pairs=[v,{left:mL,right:mR},d,b,o]
+     for(let i=0;i<pairs.length;i++)writers[i].push(pairs[i].left,pairs[i].right)
+     clearTimeout(chunkTimer)
+     index++
+     onProgress({phase:'separate',message:'Separated '+index+' of '+windows.length+' real AI sections',progress:index/windows.length,provider:data.provider})
+     if(index<windows.length)setTimeout(sendNext,0)
+     else{
+      const parts=writers.map((writer,i)=>writer.finish(STEM_NAMES[i]))
+      const total=parts.reduce((s,p)=>s+p.energy,0)||1
+      settled=true;cleanup();resolve(parts.map(p=>({...p,energy:Math.round(p.energy/total*100)})))
+     }
+    }catch(e){fail(e instanceof Error?e:new Error(String(e)))}
+    return
+   }
+   if(data.phase==='model')armStartup(330_000,'MODEL_DOWNLOAD_TIMEOUT')
+   else if(data.phase==='engine')armStartup(95_000,provider==='auto'?'GPU_START_TIMEOUT':'LOCAL_START_TIMEOUT')
+   else if(data.phase==='init')armStartup(135_000,'LOCAL_START_TIMEOUT')
+   // ONNX reports progress within each bounded section; never present it as
+   // percentage of the entire song.
+   onProgress({phase:data.phase,message:data.message||'Working on audio…',progress:data.phase==='separate'?(index+Math.max(0,Math.min(1,data.progress||0)))/windows.length:data.progress||0,provider:data.provider})
+  }
+  worker.postMessage({type:'init',provider})
  })
 }
 
@@ -48,29 +107,45 @@ function quickFallback(left:Float32Array,right:Float32Array,onProgress:(p:StemPr
 }
 
 export async function separateLocally(file:Blob,onProgress:(p:StemProgress)=>void,signal?:AbortSignal,mode:'studio'|'fast'='studio'):Promise<LocalStem[]>{
- if(signal?.aborted)throw new DOMException('Cancelled','AbortError');const Context=window.AudioContext||(window as any).webkitAudioContext,ctx=new Context({sampleRate:44100});let decoded:AudioBuffer
+ if(signal?.aborted)throw new DOMException('Cancelled','AbortError')
+ if(file.size>120*1048576)throw Error('Select a file smaller than 120 MB. Large compressed files require too much memory to decode in a browser.')
+ const memory=Number((navigator as Navigator&{deviceMemory?:number}).deviceMemory||0)
+ if(mode==='studio'&&memory>0&&memory<=4)throw Error('This browser reports '+memory+' GB of device RAM. The real Demucs AI model needs more free memory than is safe here. Please use a desktop with at least 8 GB RAM; no fake stems will be generated.')
+ const Context=window.AudioContext||(window as typeof window&{webkitAudioContext:typeof AudioContext}).webkitAudioContext
+ const ctx=new Context({sampleRate:44100})
+ let decoded:AudioBuffer
+ onProgress({phase:'read',message:'Decoding source audio locally…',progress:0})
  try{decoded=await ctx.decodeAudioData(await file.arrayBuffer())}finally{await ctx.close()}
- if(decoded.duration>300)throw new Error('For stem separation, choose up to 5 minutes. Trim a shorter section first.')
- if(decoded.sampleRate!==44100){const offline=new OfflineAudioContext(2,Math.ceil(decoded.duration*44100),44100),node=offline.createBufferSource();node.buffer=decoded;node.connect(offline.destination);node.start();decoded=await offline.startRendering()}
- const left=decoded.getChannelData(0),right=decoded.getChannelData(Math.min(1,decoded.numberOfChannels-1));if(signal?.aborted)throw new DOMException('Cancelled','AbortError')
- if(mode==='fast')return quickFallback(left,right,onProgress)
- const hasWebGPU=Boolean((navigator as any).gpu)
- // Use GPU if available; CPU fallback only for initialization failures.
- // A processing failure must never trigger a second full-length CPU job.
- let job:WorkerResult
+ if(signal?.aborted)throw new DOMException('Cancelled','AbortError')
+ if(decoded.duration>300)throw Error('Real AI separation supports up to five minutes per run. Trim a shorter selection first.')
+ if(decoded.sampleRate!==44100){
+  onProgress({phase:'read',message:'Resampling audio to 44.1 kHz…',progress:0})
+  const offline=new OfflineAudioContext(2,Math.ceil(decoded.duration*44100),44100),node=offline.createBufferSource()
+  node.buffer=decoded;node.connect(offline.destination);node.start();decoded=await offline.startRendering()
+ }
+ if(signal?.aborted)throw new DOMException('Cancelled','AbortError')
+ if(mode==='fast')return quickFallback(decoded.getChannelData(0),decoded.getChannelData(Math.min(1,decoded.numberOfChannels-1)),onProgress)
+ // Prefer a real GPU. Initialization-only failure may restart safely on WASM.
+ // Never repeat failed inference with another large model allocation.
+ const preferGpu=Boolean((navigator as Navigator&{gpu?:unknown}).gpu)
  try{
-  if(hasWebGPU){try{job=await workerAttempt(left,right,'auto',onProgress,signal)}catch(error){
-   if(signal?.aborted||(error instanceof DOMException&&error.name==='AbortError'))throw error
-   // Only an execution-provider or session initialization failure may safely
-   // fall back. Do NOT restart a partially processed song on CPU.
-   const stage=(error as Error&{stage?:string}).stage
-   if(stage!=='engine'&&stage!=='init')throw error
-   onProgress({phase:'fallback',message:'GPU could not initialize · switching to CPU mode…',progress:0,provider:'wasm'})
-   job=await workerAttempt(left,right,'wasm',onProgress,signal)
-  }}else job=await workerAttempt(left,right,'wasm',onProgress,signal)
- }catch(error){if(signal?.aborted||(error instanceof DOMException&&error.name==='AbortError'))throw error;throw error}
- const r=job.result,v=r.vocals,d=suppressVocalBleed(r.drums.left,r.drums.right,v.left,v.right,.48),b=suppressVocalBleed(r.bass.left,r.bass.right,v.left,v.right,.42),o=suppressVocalBleed(r.other.left,r.other.right,v.left,v.right,.58),n=v.left.length,mL=new Float32Array(n),mR=new Float32Array(n)
- for(let i=0;i<n;i++){mL[i]=(d.left[i]||0)+(b.left[i]||0)+(o.left[i]||0);mR[i]=(d.right[i]||0)+(b.right[i]||0)+(o.right[i]||0)}
- const parts=[buildStem('Lyrics / Vocals',v.left,v.right,'ai'),buildStem('Music',mL,mR,'ai'),buildStem('Drums',d.left,d.right,'ai'),buildStem('Bass',b.left,b.right,'ai'),buildStem('Other instruments',o.left,o.right,'ai')]
- const total=parts.reduce((sum,p)=>sum+p.energy,0)||1;return parts.map(p=>({...p,energy:Math.round(p.energy/total*100)}))
+  if(preferGpu){
+   try{return await workerAttempt(decoded,'auto',onProgress,signal)}
+   catch(error){
+    if(signal?.aborted||(error instanceof DOMException&&error.name==='AbortError'))throw error
+    const stage=(error as Error&{stage?:string}).stage
+    const detail=error instanceof Error?error.message:String(error)
+    if((stage!=='init'&&stage!=='engine')||/bad_alloc|out.of.memory|memory|oom/i.test(detail))throw error
+    onProgress({phase:'fallback',message:'GPU initialization failed · safely switching to CPU…',progress:0,provider:'wasm'})
+    return await workerAttempt(decoded,'wasm',onProgress,signal)
+   }
+  }
+  return await workerAttempt(decoded,'wasm',onProgress,signal)
+ }catch(error){
+  if(signal?.aborted||(error instanceof DOMException&&error.name==='AbortError'))throw error
+  const detail=error instanceof Error?error.message:String(error)
+  if(/bad_alloc|out.of.memory|memory allocation|allocation failed|oom/i.test(detail))
+   throw Error('AI_MODEL_OUT_OF_MEMORY: The Demucs model exhausted available browser memory. This is a device/browser limitation, not a successful extraction. Close heavy tabs, try a shorter audio selection, or use a desktop with a supported GPU and more RAM.')
+  throw error
+ }
 }

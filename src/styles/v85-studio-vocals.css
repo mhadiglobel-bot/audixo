@@ -73,3 +73,6 @@
 @media(max-width:540px){.ax78-inspector .ax78-fx-grid{grid-template-columns:minmax(0,1fr)}.ax78-inspector .ax78-fx-slider.ax85-fx-slider{padding:12px!important}}
 @media(prefers-reduced-motion:reduce){.ax85-recorder.is-recording .ax85-recorder-wave i{animation:none!important}}
 
+
+/* Real AI failure is not a successful green status. Keep errors readable on mobile. */
+.ax25-stem-message.ax-stem-error{border:1px solid #f1a7b8!important;background:#fff2f5!important;color:#92314b!important;font-weight:800;overflow-wrap:anywhere}

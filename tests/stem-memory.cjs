@@ -3,9 +3,9 @@ const {readFileSync}=require('node:fs')
 const ts=require('typescript')
 const src=readFileSync('src/services/stemChunks.ts','utf8')
 const compiled=ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText
-const exports={}
-Function('exports',compiled)(exports)
-const {STEM_RATE,STEM_NAMES,planStemWindows,pcm16Bytes,wavHeader,StemWavWriter}=exports
+const exported={}
+Function('exports',compiled)(exported)
+const {STEM_RATE,STEM_NAMES,planStemWindows,pcm16Bytes,wavHeader,StemWavWriter}=exported
 ;(async()=>{
  assert.equal(STEM_RATE,44100)
  assert.deepEqual(STEM_NAMES,['Lyrics / Vocals','Music','Drums','Bass','Other instruments'])

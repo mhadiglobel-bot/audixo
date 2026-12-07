@@ -26,8 +26,13 @@ const wavFile=path.join(tmp,'test.wav'),mp3File=path.join(tmp,'test.mp3')
 await fs.writeFile(wavFile,wav)
 execFileSync(ffmpegPath,['-hide_banner','-loglevel','error','-y','-i',wavFile,'-b:a','128k',mp3File])
 const mp3=await fs.readFile(mp3File)
+const mp4File=path.join(tmp,'direct-video.mp4')
+execFileSync(ffmpegPath,['-hide_banner','-loglevel','error','-y','-f','lavfi','-i','color=c=black:s=1280x800:r=25','-i',wavFile,'-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac','-t','1','-movflags','+faststart',mp4File])
+const mp4=await fs.readFile(mp4File)
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']})
 const page=await browser.newPage({acceptDownloads:true})
+// Run download-stream fallback without an OS save-file picker in headless CI.
+await page.addInitScript(()=>Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:undefined}))
 const errors=[],modelRequests=[]
 page.on('pageerror',e=>errors.push(e.message))
 page.on('request',r=>{if(/huggingface|htdemucs_embedded\.onnx/i.test(r.url()))modelRequests.push(r.url())})
@@ -74,6 +79,16 @@ try{
  const directDownload=await saving
  assert(directDownload.suggestedFilename().endsWith('.mp3'))
  console.log('DIRECT HTTPS MP3 BROWSER PASS',directDownload.suggestedFilename())
+ await openPage('/tools/social-video-downloader')
+ await page.route('https://files.example.org/media/test-800p.mp4',route=>route.fulfill({status:200,contentType:'video/mp4',headers:{'access-control-allow-origin':'*','content-length':String(mp4.length)},body:mp4}))
+ await page.getByRole('textbox',{name:/Social media video URL/}).fill('https://files.example.org/media/test-800p.mp4')
+ await page.getByRole('button',{name:/Analyze/}).click()
+ await page.getByText('Original MP4 file',{exact:false}).waitFor({state:'visible',timeout:25_000})
+ const mp4Save=page.waitForEvent('download',{timeout:60_000})
+ await page.getByRole('button',{name:/Download MP4/}).click()
+ const mp4Download=await mp4Save
+ assert(mp4Download.suggestedFilename().endsWith('.mp4'))
+ console.log('DIRECT NONSTANDARD 800P MP4 BROWSER PASS',mp4Download.suggestedFilename())
  assert.equal(modelRequests.length,0)
  assert.deepEqual(errors,[],'No browser script errors expected')
 }catch(error){console.error('BROWSER-FIRST SMOKE FAILED',error,errors);await page.screenshot({path:'browser-first-failure.png',fullPage:true}).catch(()=>{});process.exitCode=1}

@@ -87,7 +87,8 @@ function fastWorkerAttempt(decoded:AudioBuffer,onProgress:(progress:StemProgress
   const worker=new Worker(new URL('./stems.fast.worker.ts',import.meta.url),{type:'module'})
   const windows=planStemWindows(decoded.length,44100*5,44100)
   const left=decoded.getChannelData(0),right=decoded.getChannelData(Math.min(1,decoded.numberOfChannels-1))
-  const writers=STEM_NAMES.map(()=>new StemWavWriter(decoded.length))
+  const names=['Vocal focus (estimated)','Music blend (estimated)','Drum-frequency focus','Bass-frequency focus','Other-frequency focus'] as const
+  const writers=names.map(()=>new StemWavWriter(decoded.length))
   let index=0,settled=false
   let watchdog:ReturnType<typeof setTimeout>|undefined
   const cleanup=()=>{clearTimeout(watchdog);worker.terminate();signal?.removeEventListener('abort',cancel)}
@@ -118,7 +119,7 @@ function fastWorkerAttempt(decoded:AudioBuffer,onProgress:(progress:StemProgress
     onProgress({phase:'quick',message:'Processing browser audio · '+index+'/'+windows.length+' parts',progress:index/windows.length,provider:'local-dsp'})
     if(index<windows.length)setTimeout(next,0)
     else{
-     const parts=writers.map((writer,i)=>({...writer.finish(STEM_NAMES[i]),mode:'quick' as const}))
+     const parts=writers.map((writer,i)=>({...writer.finish(names[i]),mode:'quick' as const}))
      const sum=parts.reduce((s,p)=>s+p.energy,0)||1
      settled=true;cleanup()
      resolve(parts.map(p=>({...p,energy:Math.round(p.energy/sum*100)})))

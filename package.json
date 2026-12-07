@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/prepare-favicon.mjs && node scripts/prepare-ytdlp.mjs && node scripts/prepare-ffmpeg.mjs && node scripts/prepare-ort-runtime.mjs && npm run test:media && npm run test:lyrics && npm run test:quick-fades && npm run test:stem-memory && npm run test:fast-stems && npm run test:stem-audio-decode && tsc --noEmit && vite build && node scripts/seo-build.mjs && node scripts/v85-release-check.mjs && node scripts/seo-domain-contract.mjs",
+    "build": "node scripts/prepare-favicon.mjs && node scripts/prepare-ytdlp.mjs && node scripts/prepare-ffmpeg.mjs && node scripts/prepare-ort-runtime.mjs && npm run test:media && npm run test:lyrics && npm run test:quick-fades && npm run test:stem-memory && npm run test:fast-stems && npm run test:browser-direct && npm run test:stem-audio-decode && tsc --noEmit && vite build && node scripts/seo-build.mjs && node scripts/v85-release-check.mjs && node scripts/seo-domain-contract.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test:ssr": "node scripts/seo-build.mjs --check",
@@ -16,7 +16,8 @@
     "test:quick-fades": "node tests/quick-fades.cjs",
     "test:stem-memory": "node tests/stem-memory.cjs",
     "test:stem-audio-decode": "node tests/stem-audio-decode.cjs",
-    "test:fast-stems": "node tests/fast-stems.cjs"
+    "test:fast-stems": "node tests/fast-stems.cjs",
+    "test:browser-direct": "node tests/browser-direct.cjs"
   },
   "dependencies": {
     "@audio/decode-flac": "2.0.0",

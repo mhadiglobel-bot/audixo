@@ -69,30 +69,6 @@
   },
   "redirects": [
     {
-      "source": "/",
-      "destination": "https://audixo.tiers.rest/",
-      "permanent": true,
-      "has": [
-        {
-          "type": "header",
-          "key": "host",
-          "value": "audixo.vercel.app"
-        }
-      ]
-    },
-    {
-      "source": "/:path*",
-      "destination": "https://audixo.tiers.rest/:path*",
-      "permanent": true,
-      "has": [
-        {
-          "type": "header",
-          "key": "host",
-          "value": "audixo.vercel.app"
-        }
-      ]
-    },
-    {
       "source": "/tools/youtube-to-mp3",
       "destination": "/tools/social-video-downloader",
       "permanent": true

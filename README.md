@@ -1,18 +1,18 @@
 <div align="center">
 
-<a href="https://audixo.tiers.rest/" title="Open the official AUDIXO website">
+<a href="https://audixo.vercel.app/" title="Open the official AUDIXO website">
   <img src="docs/readme/audixo-reference-layout.svg" alt="AUDIXO premium README design with the official logo, neon audio-wave hero, complete Studio overview, three tool cards and feature strip" width="100%" />
 </a>
 
 <p>
-  <a href="https://audixo.tiers.rest/"><strong>Launch AUDIXO</strong></a>
-  &nbsp; · &nbsp; <a href="https://audixo.tiers.rest/editor">Open Studio</a>
-  &nbsp; · &nbsp; <a href="https://audixo.tiers.rest/tools/vocals">Vocal Extractor</a>
-  &nbsp; · &nbsp; <a href="https://audixo.tiers.rest/tools/social-video-downloader">MP3 / MP4 Tools</a>
-  &nbsp; · &nbsp; <a href="https://audixo.tiers.rest/features">Explore Features</a>
+  <a href="https://audixo.vercel.app/"><strong>Launch AUDIXO</strong></a>
+  &nbsp; · &nbsp; <a href="https://audixo.vercel.app/editor">Open Studio</a>
+  &nbsp; · &nbsp; <a href="https://audixo.vercel.app/tools/vocals">Vocal Extractor</a>
+  &nbsp; · &nbsp; <a href="https://audixo.vercel.app/tools/social-video-downloader">MP3 / MP4 Tools</a>
+  &nbsp; · &nbsp; <a href="https://audixo.vercel.app/features">Explore Features</a>
 </p>
 
-<sub>Official domain: <a href="https://audixo.tiers.rest/">audixo.tiers.rest</a> · Free browser-based audio studio · No subscription required</sub>
+<sub>Temporary official domain: <a href="https://audixo.vercel.app/">audixo.vercel.app</a> · Free browser-based audio studio · No subscription required</sub>
 
 </div>
 
@@ -21,7 +21,7 @@
 
 AUDIXO is a browser-based audio studio for recording, trimming, arranging tracks, adjusting effects and exporting finished mixes. Its supported workflows include a multitrack Studio, microphone recording, a five-layer vocal/instrument separator, a local mix library, and first-party MP3/MP4 conversion for authorized source media.
 
-**Explore the live tools:** [Studio](https://audixo.tiers.rest/editor) · [Recorder](https://audixo.tiers.rest/tools/recorder) · [Vocal Extractor](https://audixo.tiers.rest/tools/vocals) · [Trim](https://audixo.tiers.rest/tools/trim-audio) · [Echo](https://audixo.tiers.rest/tools/echo) · [Pitch](https://audixo.tiers.rest/tools/pitch) · [Slowed + Reverb](https://audixo.tiers.rest/tools/slowed-reverb) · [Library](https://audixo.tiers.rest/library).
+**Explore the live tools:** [Studio](https://audixo.vercel.app/editor) · [Recorder](https://audixo.vercel.app/tools/recorder) · [Vocal Extractor](https://audixo.vercel.app/tools/vocals) · [Trim](https://audixo.vercel.app/tools/trim-audio) · [Echo](https://audixo.vercel.app/tools/echo) · [Pitch](https://audixo.vercel.app/tools/pitch) · [Slowed + Reverb](https://audixo.vercel.app/tools/slowed-reverb) · [Library](https://audixo.vercel.app/library).
 
 The README artwork is an illustrative overview of the product interface; the website itself is the authoritative view of current controls and capabilities.
 

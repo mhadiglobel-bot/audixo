@@ -1,4 +1,5 @@
 import {MediaServiceError,outputName,type DirectStream,type MediaKind} from './media'
+import {parseDirectMediaLink} from './directMediaUrl'
 
 export type Progress={stage:string;percent?:number;bytes?:number}
 export type LocalInfo={file:File;title:string;duration:number;height:number;mimeType:string;qualities:{value:string;label:string}[];audioAvailable:boolean}
@@ -37,8 +38,8 @@ export function downloadOriginalMp4(local:LocalInfo){
  triggerBlobDownload(local.file,outputName(local.title,'mp4'))
 }
 function safeDirect(stream:DirectStream){
- try{const u=new URL(stream.url);return u.protocol==='https:'&&u.pathname.startsWith('/videoplayback')&&(u.hostname==='googlevideo.com'||u.hostname.endsWith('.googlevideo.com'))&&!u.username&&!u.password&&!u.port}
- catch{return false}
+ const direct=parseDirectMediaLink(stream.url)
+ return !!direct&&((direct.kind==='mp4'&&stream.kind==='mp4')||(direct.kind==='mp3'&&stream.kind==='audio'))
 }
 function validatePayload(chunk:Uint8Array,mime:string,kind:MediaKind){
  if(chunk.length<12)return
@@ -113,5 +114,34 @@ export async function encodeMp3Local(blob:Blob,kbps:number,signal:AbortSignal,on
   const channels=Array.from({length:Math.min(2,buffer.numberOfChannels)},(_,i)=>new Float32Array(buffer.getChannelData(i)))
   worker.postMessage({type:'encode',channels,sampleRate:buffer.sampleRate,kbps},channels.map(c=>c.buffer))
   if(signal.aborted)cancel()
+ })
+}
+
+/** Read public, directly addressable MP4 metadata on the user's device.
+ * This cannot extract a YouTube or Instagram watch-page URL.
+ */
+export async function inspectDirectMedia(link:{url:string;filename:string;kind:'mp3'|'mp4';mimeType:string},signal?:AbortSignal):Promise<{duration:number;qualities:{value:string;label:string}[]}>{
+ if(link.kind==='mp3')return {duration:0,qualities:[]}
+ return new Promise((resolve,reject)=>{
+  const video=document.createElement('video')
+  let done=false
+  const finish=(error?:Error)=>{
+   if(done)return;done=true
+   clearTimeout(timer);signal?.removeEventListener('abort',cancel)
+   const duration=Number.isFinite(video.duration)?video.duration:0
+   const height=video.videoHeight
+   video.pause();video.removeAttribute('src');video.load()
+   if(error)reject(error)
+   else if(height>0)resolve({duration,qualities:[{value:String(height),label:height+'p'}]})
+   else reject(new MediaServiceError('The source resolution could not be verified.','UNSUPPORTED_FILE'))
+  }
+  const cancel=()=>finish(new DOMException('Cancelled','AbortError'))
+  const timer=setTimeout(()=>finish(new MediaServiceError('Your browser could not load this direct MP4 URL. Check its public access.','SOURCE_UNAVAILABLE')),12000)
+  video.preload='metadata'
+  video.onloadedmetadata=()=>finish()
+  video.onerror=()=>finish(new MediaServiceError('This direct MP4 is not playable by your browser.','UNSUPPORTED_FILE'))
+  signal?.addEventListener('abort',cancel,{once:true})
+  if(signal?.aborted){cancel();return}
+  video.src=link.url
  })
 }

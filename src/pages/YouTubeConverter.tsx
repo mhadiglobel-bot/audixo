@@ -52,7 +52,7 @@ export default function YouTubeConverter(){
  useEffect(()=>{const controller=new AbortController();void mediaRequest<{ready:boolean}>('health',{},controller.signal).then(v=>setWorkerState(v.ready?'online':'offline')).catch(()=>{if(!controller.signal.aborted)setWorkerState('offline')});return()=>{controller.abort();running.current?.abort();downloadFrame.current?.remove();downloadFrame.current=null}},[])
  const available=local?local.qualities:(preview?.qualities||[])
  const active=!!(local||preview)
- const selectedQuality=isSelectableVideoTarget(quality,available)
+ const selectedQuality=preview?.remote===false&&preview.streams?.[0]?.kind==='mp4'?quality===preview.qualities?.[0]?.value:isSelectableVideoTarget(quality,available)
  const audioReady=local?.audioAvailable||preview?.audioAvailable||false
  const mp4Ready=!!selectedQuality
  const canDownload=active&&(format==='mp3'?audioReady:mp4Ready)
@@ -71,7 +71,7 @@ export default function YouTubeConverter(){
     return {url:direct.url,platform:'Direct media',title:direct.filename,author:'Browser direct',duration:details.duration,thumbnail:'',qualities:details.qualities,streams:[{kind:direct.kind==='mp4'?'mp4' as const:'audio' as const,url:direct.url,mimeType:direct.mimeType,quality:details.qualities[0]?.value}],audioAvailable:direct.kind==='mp3',sourceNote:'Direct media download requires source CORS permission.',remote:false}
    })():await mediaRequest<MediaPreview>('meta',{url:url.trim()},controller.signal)
    if(op!==version.current||controller.signal.aborted)return
-   setPreview(info);setQuality(highestConfirmedQuality(info.qualities));if(direct)setFormat(direct.kind);setProgress(null)
+   setPreview(info);setQuality(direct?info.qualities[0]?.value||'':highestConfirmedQuality(info.qualities));if(direct)setFormat(direct.kind);setProgress(null)
    if(!info.audioAvailable&&!info.qualities?.length)setNotice('This source returned no usable video or audio formats. Try another public post.')
   }catch(e){if(op===version.current&&!aborted(e))setNotice(explainMediaError(e))}
   finally{if(op===version.current){setBusy(false);setProgress(null)}if(running.current===controller)running.current=null}
@@ -147,7 +147,7 @@ export default function YouTubeConverter(){
      <div className="ax59-local-actions"><button type="button" className="ax82-reset" disabled={busy} onClick={()=>picker.current?.click()}>Use a file from your device · browser only ↗</button><input ref={picker} type="file" hidden accept="audio/*,video/mp4,video/webm,.mp3,.wav,.m4a,.ogg,.flac,.mp4,.webm" onChange={e=>{void chooseLocal(e.target.files?.[0]);e.target.value=''}}/></div>
      {active&&<div className="ax39-preview">{preview?.thumbnail?<img src={preview.thumbnail} alt="Video thumbnail" loading="lazy" referrerPolicy="no-referrer"/>:<div className="ax59-local-icon" aria-hidden="true">♫</div>}<div><small>{local?'LOCAL FILE':(preview?.platform||'SOCIAL VIDEO')+' / AUDIXO'} · {shortTime(local?.duration||preview?.duration||0)}</small><strong title={target}>{target}</strong><span>{local?'Stored on this device':preview?.author||preview?.platform||'Public social video'}</span></div><b>✓</b></div>}
     </div></div>
-    {true&&<div className="ax39-step"><span className="ax39-step-num">02</span><div className="ax39-step-content"><h2>{format==='mp3'?'Audio quality':'Video quality'}</h2>{format==='mp3'?<Mp3QualityRail bitrate={320} duration={local?.duration||preview?.duration||0} disabled={busy} onChange={setMp3Bitrate}/>:<VideoQualityRail quality={quality} onChange={v=>{setQuality(v);setDownloadHref('');setCompleted(false)}} available={available} analyzed={active} disabled={busy}/>}</div></div>}
+    {true&&<div className="ax39-step"><span className="ax39-step-num">02</span><div className="ax39-step-content"><h2>{format==='mp3'?'Audio quality':'Video quality'}</h2>{format==='mp3'?<Mp3QualityRail bitrate={320} duration={local?.duration||preview?.duration||0} disabled={busy} onChange={setMp3Bitrate}/>:preview?.remote===false?<div className="ax59-limitation" role="status">Original MP4 file · {quality?quality+'p':'resolution unavailable'} · Saved without upscaling or transcoding.</div>:<VideoQualityRail quality={quality} onChange={v=>{setQuality(v);setDownloadHref('');setCompleted(false)}} available={available} analyzed={active} disabled={busy}/>}</div></div>}
     <div className="ax39-step"><span className="ax39-step-num">03</span><div className="ax39-step-content"><h2>Prepare &amp; download</h2>
      <button type="button" className="ax39-create ax42-download" disabled={!canDownload||busy} onClick={()=>void start()}><span>{busy?'Preparing download…':cta}</span><b>↓</b></button>
      {cannotDownload&&<div className="ax59-limitation" role="status">{format==='mp3'?'No audio stream is available. Try a different video or a local file.':'No source resolution is available; try another video or a local MP4.'}</div>}

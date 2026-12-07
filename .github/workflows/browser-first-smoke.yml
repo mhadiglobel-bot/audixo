@@ -1,0 +1,34 @@
+name: Browser-first audio and direct media smoke
+on:
+  push:
+    branches: [feat/browser-first-audio-and-download-20261208]
+  workflow_dispatch:
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --no-save --no-audit --no-fund playwright@1.58.2
+      - run: npx playwright install chromium
+      - run: npm run build
+      - name: Run local production preview
+        run: |
+          npm run preview -- --host 127.0.0.1 > preview.log 2>&1 &
+      - name: Test real browser uploads, local DSP WAVs and direct MP3 downloads
+        run: node scripts/test-browser-first-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-first-failure
+          path: |
+            browser-first-failure.png
+            preview.log
+          if-no-files-found: ignore

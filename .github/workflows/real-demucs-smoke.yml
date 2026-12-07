@@ -1,0 +1,35 @@
+name: Real Demucs browser inference smoke
+on:
+  push:
+    branches:
+      - fix/demucs-ort-graph-oom-20261208
+  workflow_dispatch:
+jobs:
+  inference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --no-save --no-audit --no-fund playwright@1.58.2
+      - run: npx playwright install chromium
+      - run: node scripts/prepare-ort-runtime.mjs
+      - name: Start local AUDIXO app
+        run: |
+          npm run dev -- --host 127.0.0.1 > vite.log 2>&1 &
+      - name: Exercise real Demucs model in Chromium
+        run: node scripts/test-real-stems-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: demucs-inference-failure
+          path: |
+            vite.log
+            real-stems-failed.png
+          if-no-files-found: ignore

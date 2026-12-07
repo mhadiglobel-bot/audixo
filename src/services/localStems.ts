@@ -138,7 +138,9 @@ function suppressVocalBleed(stemL:Float32Array,stemR:Float32Array,vocalL:Float32
 }
 export async function separateLocally(file:Blob,onProgress:(p:StemProgress)=>void,signal?:AbortSignal,mode:'studio'|'fast'='studio'):Promise<LocalStem[]>{
  if(signal?.aborted)throw new DOMException('Cancelled','AbortError')
- if(file.size>120*1048576)throw Error('Select a file smaller than 120 MB. Large compressed files require too much memory to decode in a browser.')
+ const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+ const maxInputBytes=mode==='fast'&&mobile?32*1048576:120*1048576
+ if(file.size>maxInputBytes)throw Error('This file exceeds the safe local processing limit ('+Math.floor(maxInputBytes/1048576)+' MB). Try a shorter file.')
  const memory=Number((navigator as Navigator&{deviceMemory?:number}).deviceMemory||0)
  if(mode==='studio'&&memory>0&&memory<=4)throw Error('This browser reports '+memory+' GB of device RAM. The real Demucs AI model needs more free memory than is safe here. Please use a desktop with at least 8 GB RAM; no fake stems will be generated.')
  const Context=window.AudioContext||(window as typeof window&{webkitAudioContext:typeof AudioContext}).webkitAudioContext
@@ -172,7 +174,8 @@ export async function separateLocally(file:Blob,onProgress:(p:StemProgress)=>voi
   }
  }finally{try{await ctx.close()}catch{}}
  if(signal?.aborted)throw new DOMException('Cancelled','AbortError')
- if(decoded.duration>300)throw Error('Real AI separation supports up to five minutes per run. Trim a shorter selection first.')
+ const fastLimit=mode==='fast'?(mobile?90:memory>0&&memory<=4?120:300):300
+ if(decoded.duration>fastLimit)throw Error('This device can safely process up to '+Math.floor(fastLimit/60)+'m '+(fastLimit%60)+'s per run in the selected mode. Trim a shorter selection first.')
  if(decoded.sampleRate!==44100){
   onProgress({phase:'read',message:'Resampling audio to 44.1 kHz…',progress:0})
   const offline=new OfflineAudioContext(2,Math.ceil(decoded.duration*44100),44100),node=offline.createBufferSource()

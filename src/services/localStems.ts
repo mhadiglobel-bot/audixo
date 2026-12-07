@@ -1,5 +1,6 @@
 import { encodeWav } from '../editor/encoder'
 import {STEM_NAMES,StemWavWriter,planStemWindows} from './stemChunks'
+import {decodeStemAudioFallback} from './stemDecode'
 export type LocalStem={name:string;blob:Blob;energy:number;mode:'ai'|'quick';peaks:number[]}
 export type StemProgress={phase:string;message:string;progress:number;provider?:string}
 type Pair={left:Float32Array;right:Float32Array}
@@ -112,10 +113,35 @@ export async function separateLocally(file:Blob,onProgress:(p:StemProgress)=>voi
  const memory=Number((navigator as Navigator&{deviceMemory?:number}).deviceMemory||0)
  if(mode==='studio'&&memory>0&&memory<=4)throw Error('This browser reports '+memory+' GB of device RAM. The real Demucs AI model needs more free memory than is safe here. Please use a desktop with at least 8 GB RAM; no fake stems will be generated.')
  const Context=window.AudioContext||(window as typeof window&{webkitAudioContext:typeof AudioContext}).webkitAudioContext
- const ctx=new Context({sampleRate:44100})
+ // Let the browser decode at its native context rate. Forcing 44.1 kHz here
+ // can make otherwise playable sources fail on some device/browser pipelines;
+ // the decoded buffer is resampled to the model's 44.1 kHz rate below.
+ const ctx=new Context()
  let decoded:AudioBuffer
  onProgress({phase:'read',message:'Decoding source audio locally…',progress:0})
- try{decoded=await ctx.decodeAudioData(await file.arrayBuffer())}finally{await ctx.close()}
+ try{
+  try{
+   decoded=await ctx.decodeAudioData(await file.arrayBuffer())
+  }catch(nativeError){
+   if(signal?.aborted)throw new DOMException('Cancelled','AbortError')
+   onProgress({phase:'read',message:'Browser decoder could not read this file · trying a compatible local codec decoder…',progress:0})
+   try{
+    const pcm=await decodeStemAudioFallback(file,signal)
+    if(signal?.aborted)throw new DOMException('Cancelled','AbortError')
+    const left=pcm.channelData[0],right=pcm.channelData[1]||left
+    if(!left?.length||right.length!==left.length)throw Error('The alternate decoder returned incomplete or misaligned audio channels.')
+    const recovered=ctx.createBuffer(2,left.length,pcm.sampleRate)
+    recovered.copyToChannel(left,0);recovered.copyToChannel(right,1)
+    decoded=recovered
+   }catch(fallbackError){
+    if(signal?.aborted)throw new DOMException('Cancelled','AbortError')
+    const name=(file as File).name||'audio file'
+    const nativeMessage=nativeError instanceof Error?nativeError.message:String(nativeError)
+    const fallbackMessage=fallbackError instanceof Error?fallbackError.message:String(fallbackError)
+    throw new Error('Unable to decode '+name+'. Browser decoder: '+nativeMessage+'. Local codec fallback: '+fallbackMessage)
+   }
+  }
+ }finally{try{await ctx.close()}catch{}}
  if(signal?.aborted)throw new DOMException('Cancelled','AbortError')
  if(decoded.duration>300)throw Error('Real AI separation supports up to five minutes per run. Trim a shorter selection first.')
  if(decoded.sampleRate!==44100){

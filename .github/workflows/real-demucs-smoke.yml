@@ -7,7 +7,7 @@ on:
 jobs:
   inference:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -16,14 +16,19 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - run: npm install --no-audit --no-fund
+      - name: Install application dependencies and refresh lockfile
+        run: npm install --no-audit --no-fund
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audixo-updated-package-lock
+          path: package-lock.json
       - run: npm install --no-save --no-audit --no-fund playwright@1.58.2
       - run: npx playwright install chromium
-      - run: node scripts/prepare-ort-runtime.mjs
-      - name: Start local AUDIXO app
-        run: |
-          npm run dev -- --host 127.0.0.1 > vite.log 2>&1 &
-      - name: Exercise real Demucs model in Chromium
+      - name: Run release build and decoder tests
+        run: npm run build
+      - name: Start production preview
+        run: npm run preview -- --host 127.0.0.1 > vite.log 2>&1 &
+      - name: Exercise codec fallback and real Demucs inference
         run: node scripts/test-real-stems-browser.mjs
       - uses: actions/upload-artifact@v4
         if: failure()

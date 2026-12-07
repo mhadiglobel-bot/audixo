@@ -27,7 +27,7 @@ export default function Seo({title,description=site.description,path='/',schema}
   canonical.href=url
   const identity=document.getElementById('site-identity-schema')
   if(path==='/'){
-   const website={'@context':'https://schema.org','@type':'WebSite','@id':site.url+'/#website',name:'AUDIXO',alternateName:['Audixo','Audixo Studio','audixo.tiers.rest'],url:site.url+'/',description:'Free browser-based audio editor, recorder, vocal extractor and sound tools. No subscription required.',publisher:{'@id':site.url+'/#organization'},inLanguage:'en'}
+   const website={'@context':'https://schema.org','@type':'WebSite','@id':site.url+'/#website',name:'AUDIXO',alternateName:['Audixo','Audixo Studio','audixo.vercel.app'],url:site.url+'/',description:'Free browser-based audio editor, recorder, vocal extractor and sound tools. No subscription required.',publisher:{'@id':site.url+'/#organization'},inLanguage:'en'}
    const script=(identity as HTMLScriptElement|null)||document.createElement('script')
    script.id='site-identity-schema';script.type='application/ld+json'
    script.textContent=JSON.stringify(website)

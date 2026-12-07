@@ -97,7 +97,7 @@ export default function Vocals(){
    {!stems.length&&<section className="ax25-stem-launch ax32-stem-launch ax75-stem-launch ax78-stem-launch ax83-stem-launch">
     <div className="ax78-stem-intro"><span className={'ax25-engine-badge '+(webGpu?'fast':'fallback')}><i/>{webGpu?'STUDIO AI · WEBGPU AVAILABLE':threaded?'STUDIO AI · MULTI-CORE WASM':'STUDIO AI · CPU MODE'}</span>
      <h2>Find the sound behind the sound.</h2><p>Upload audio to isolate vocals, instrumental music, drums, bass and other sources. Real separation uses a large on-device AI model, which needs sufficient RAM; a first run also downloads the model.</p>
-     <p>For best stability, use a desktop browser with 8 GB or more RAM and close other heavy tabs. Vocal stems contain singing audio, not written lyrics.</p>
+     <p>For best stability, use a desktop browser with 8 GB or more RAM and close other heavy tabs. Vocal stems contain singing audio, not written lyrics. Upload audio files only; direct video-file demux is not supported here.</p>
      <div className="ax75-stem-mode-note"><span className="ax75-mode-dot"/><strong>Five-layer AI extraction</strong><small>Chunked real model separation — not a fake frequency-only split</small></div>
      <div className="ax25-upload-actions ax78-upload-actions"><button className="ax25-primary-button" disabled={busy} onClick={()=>input.current?.click()}>{file?'Replace audio':'Choose a song'} <span>↗</span></button><button disabled={busy} onClick={()=>setLibrary(true)}>Open Library</button></div>
      {file&&<div className="ax25-selected-audio ax75-selected-audio"><span className="ax75-mini-disc"><img src="/audixo-official-symbol.png" alt=""/></span><div><small>SELECTED AUDIO</small><strong>{file.name}</strong></div></div>}

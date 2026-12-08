@@ -156,35 +156,47 @@ export async function renderLyricMp4(options:{
  audio:AudioBuffer;lines:LyricLine[];title:string;theme:Theme;offset:number;aspect:Aspect;
  onProgress:(value:number)=>void;signal:AbortSignal
 }):Promise<Blob>{
- if(typeof (globalThis as any).VideoEncoder==='undefined'||typeof (globalThis as any).AudioEncoder==='undefined')throw Error('MP4 export needs a current desktop Chrome/Edge browser with WebCodecs H.264 and AAC support.')
- const url='https://esm.sh/mediabunny@1.65.2'
- const m:any=await import(/* @vite-ignore */ url)
- if(options.signal.aborted)throw new DOMException('Cancelled','AbortError')
+ if(typeof VideoEncoder==='undefined'||typeof AudioEncoder==='undefined')throw Error('Video export needs a current desktop browser with WebCodecs, such as Chrome or Edge.')
+ const m=await import('mediabunny')
+ options.signal.throwIfAborted()
  const canvas=document.createElement('canvas')
  ;({width:canvas.width,height:canvas.height}=lyricFormats[options.aspect])
+ const fps=15,total=Math.max(1,Math.ceil(options.audio.duration*fps))
+ const native=await m.canEncodeVideo('avc',{width:canvas.width,height:canvas.height,bitrate:2_400_000})&&await m.canEncodeAudio('aac',{sampleRate:options.audio.sampleRate,numberOfChannels:options.audio.numberOfChannels,bitrate:160_000})
+ options.signal.throwIfAborted()
  const target=new m.BufferTarget()
- const output=new m.Output({format:new m.Mp4OutputFormat(),target})
- const video=new m.CanvasSource(canvas,{codec:'avc',quality:new m.Quality({bitrate:2_400_000}),keyFrameInterval:2})
- const audio=new m.AudioBufferSource({codec:'aac',quality:new m.Quality({bitrate:160_000})})
+ const output=new m.Output({format:native?new m.Mp4OutputFormat():new m.WebMOutputFormat(),target})
+ const video=new m.CanvasSource(canvas,{codec:native?'avc':'vp8',bitrate:2_400_000,keyFrameInterval:2})
+ const audio=new m.AudioBufferSource({codec:native?'aac':'opus',bitrate:160_000})
  output.addVideoTrack(video);output.addAudioTrack(audio)
+ const cancel=()=>{void output.cancel().catch(()=>{})}
+ options.signal.addEventListener('abort',cancel,{once:true})
  try{
   await output.start()
   options.onProgress(1)
   await audio.add(options.audio)
   options.onProgress(10)
   audio.close()
-  const fps=15,total=Math.max(1,Math.ceil(options.audio.duration*fps))
   for(let frame=0;frame<total;frame++){
-   if(options.signal.aborted)throw new DOMException('Cancelled','AbortError')
+   options.signal.throwIfAborted()
    const time=frame/fps
    drawLyrics(canvas,options.lines,time,{title:options.title,theme:options.theme,offset:options.offset})
    await video.add(time,Math.min(1/fps,options.audio.duration-time))
-   if(frame%15===0)options.onProgress(10+Math.round(frame/total*89))
+   if(frame%15===0)options.onProgress(10+Math.round(frame/total*(native?89:69)))
   }
   video.close()
   await output.finalize()
-  if(!target.buffer||target.buffer.byteLength<1024)throw Error('The MP4 encoder returned an empty file.')
+  options.signal.throwIfAborted()
+  if(!target.buffer||target.buffer.byteLength<1024)throw Error('The video encoder returned an empty file.')
+  if (!native) {
+   options.onProgress(80)
+   const {convertLyricWebM}=await import('./lyricsMp4Fallback')
+   const bytes=await convertLyricWebM(new Uint8Array(target.buffer),options.signal,options.onProgress)
+   options.onProgress(100)
+   return new Blob([bytes],{type:'video/mp4'})
+  }
   options.onProgress(100)
   return new Blob([target.buffer],{type:'video/mp4'})
- }catch(error){try{video.close();audio.close();await output.cancel()}catch{};throw error}
+ }catch(error){await output.cancel().catch(()=>{});throw error}
+ finally{options.signal.removeEventListener('abort',cancel)}
 }

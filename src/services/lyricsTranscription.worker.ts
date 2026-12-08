@@ -1,13 +1,18 @@
 import type {RawWordCue,TranscriptionProgress} from './lyricsTranscription'
 
-const runtime='https://esm.sh/@huggingface/transformers@3.7.6'
+import {env,pipeline} from '@huggingface/transformers'
+
+env.allowLocalModels=false
+if(env.backends.onnx.wasm){
+ env.backends.onnx.wasm.wasmPaths=new URL('/lyrics-runtime/',self.location.origin).href
+ env.backends.onnx.wasm.numThreads=self.crossOriginIsolated?Math.max(1,Math.min(4,navigator.hardwareConcurrency||1)):1
+}
 const model='Xenova/whisper-tiny'
 const notify=(progress:TranscriptionProgress)=>self.postMessage(progress)
 self.onmessage=async(event:MessageEvent<Float32Array>)=>{
  let transcriber:any
  try{
   notify({phase:'loading',detail:'Loading the lyrics engine on this device…'})
-  const {pipeline}=await import(/* @vite-ignore */ runtime)
   // Q8 is small enough for a browser-first workflow. Retry on CPU when WebGPU
   // is unavailable or a GPU/driver rejects this particular model.
   const init=async(device:'webgpu'|'wasm')=>{
@@ -31,6 +36,6 @@ self.onmessage=async(event:MessageEvent<Float32Array>)=>{
   }else result=await run('wasm')
   const words:RawWordCue[]=Array.isArray(result?.chunks)?result.chunks:[]
   self.postMessage({phase:'done',words})
- }catch{self.postMessage({phase:'error',message:'The browser could not complete transcription. Check model access, free memory, and retry.'})}
+ }catch(error){console.warn('Local transcription failed:',error instanceof Error?error.message:'runtime error');self.postMessage({phase:'error',message:'The browser could not complete transcription. Check model access, free memory, and retry.'})}
  finally{try{await transcriber?.dispose?.()}catch{}}
 }

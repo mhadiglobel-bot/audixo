@@ -74,7 +74,7 @@ export default function LyricsVideoMaker(){
  const roman=()=>{setLines(old=>old.map(l=>({...l,words:l.words.map(w=>({...w,text:romanize(w.text)}))})));setStatus('Approximate Latin transliteration applied. Review spellings, especially Urdu and Punjabi.')}
  const startExport=async()=>{
   if(!buffer||!lines.length||busy)return
-  const c=new AbortController();cancelRef.current=c;setBusy('render');setPercent(0);setWarning('');setStatus('Encoding H.264 MP4 with AAC audio locally…')
+  const c=new AbortController();cancelRef.current=c;setBusy('render');setPercent(0);setWarning('');setStatus('Preparing local MP4 export…')
   const deadline=window.setTimeout(()=>{if(cancelRef.current===c){c.abort();cancelRef.current=null;setBusy(null);setStatus('');setWarning('Export did not finish within five minutes. Try a shorter clip. Your lyric edits are saved for retry.')}},5*60*1000)
   try{
    const blob=await renderLyricMp4({audio:buffer,lines,title,theme,aspect,offset,onProgress:value=>{if(!c.signal.aborted)setPercent(value)},signal:c.signal})
@@ -115,8 +115,8 @@ export default function LyricsVideoMaker(){
      <div className="ax-lyrics-options"><div><strong>Static theme</strong><div className="ax-lyrics-themes">{(Object.entries(lyricThemes) as [Theme,typeof lyricThemes[Theme]][]).map(([key,look])=><button key={key} aria-pressed={theme===key} onClick={()=>setTheme(key)}><span style={{background:'linear-gradient(130deg,'+look.colors[0]+','+look.colors[1]+')',color:look.colors[2]}}>Aa<i/></span><strong>{look.name}</strong></button>)}</div></div><div><strong>Aspect ratio</strong><div className="ax-lyrics-aspects">{(Object.entries(lyricFormats) as [Aspect,typeof lyricFormats[Aspect]][]).map(([key,mode])=><button key={key} aria-pressed={aspect===key} onClick={()=>setAspect(key)}><i className={key}/><b>{mode.ratio}</b><span>{mode.name}</span></button>)}</div></div>
       <label className="ax-lyrics-field">Lyric sync offset <span>{offset.toFixed(1)}s</span><input type="range" min="-5" max="5" step=".1" value={offset} onChange={e=>setOffset(Number(e.target.value))}/></label></div>
      <button className="ax-lyrics-export" disabled={!buffer||!lines.length||busy!==null} onClick={()=>void startExport()}>↓ {busy==='render'?'Rendering MP4 · '+percent+'%':'Download lyric video · MP4'}</button>
-     {busy==='render'&&<div className="ax-lyrics-activity" role="status"><strong>{percent===0?'Preparing MP4 encoder':percent<10?'Encoding original audio':'Rendering lyric frames'}</strong><progress max={100} value={percent}/><button onClick={cancel}>Cancel export</button></div>}
-     <small className="ax-lyrics-note">Rendering is local and can be demanding for long tracks. MP4 requires WebCodecs H.264/AAC and internet access for the encoder library. Only use music you own or have rights to reproduce.</small>
+     {busy==='render'&&<div className="ax-lyrics-activity" role="status"><strong>{percent===0?'Preparing MP4 encoder':percent<10?'Encoding original audio':percent>=80?'Finishing MP4':'Rendering lyric frames'}</strong><progress max={100} value={percent}/><button onClick={cancel}>Cancel export</button></div>}
+     <small className="ax-lyrics-note">Rendering is local and can be demanding for long tracks. On supported browsers, MP4 exports directly. If native MP4 encoding is missing, Audixo loads a local FFmpeg fallback. Only use music you own or have rights to reproduce.</small>
     </section>
     {status&&<div className="ax-lyrics-status" role="status"><p>{status}</p></div>}
    </section>

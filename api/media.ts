@@ -57,7 +57,7 @@ async function streamMedia(req:Req,res:Res,rawToken:unknown){
  if(token.format==='mp3'){
   if(!audio)throw new HttpError(422,'This post does not contain a usable audio stream.')
   await addInput(audio)
-  args.push('-map','0:a:0','-vn','-c:a','libmp3lame','-b:a','320k','-id3v2_version','3','-f','mp3','pipe:1')
+  args.push('-map','0:a:0','-vn','-c:a','libmp3lame','-b:a',String(token.bitrate)+'k','-id3v2_version','3','-f','mp3','pipe:1')
  }else{
   if(!video)throw new HttpError(422,'This post has no usable MP4 video stream.')
   await addInput(video)
@@ -109,9 +109,9 @@ export default async function handler(req:Req,res:Res){
    checkReady();const url=parseVideoUrl(req.body?.url),format=req.body?.format
    if(format!=='mp3'&&format!=='mp4')throw new HttpError(400,'Choose MP3 or MP4.')
    const quality=String(req.body?.quality||'')
-   const bitrate=320
+   const bitrate=Number(req.body?.bitrate??320)
+   if(format==='mp3'&&![64,128,192,256,320].includes(bitrate))throw new HttpError(400,'Choose a supported MP3 bitrate.')
    if(format==='mp4'&&(!/^\d{3,4}$/.test(quality)||Number(quality)<144||Number(quality)>4320))throw new HttpError(400,'Choose an available video resolution.')
-   // MP3 output encoding target is always 320 kbps.
    // Token does not include media URLs or cookies and expires after eight minutes.
    const token=makeToken({url,format,quality:format==='mp4'?quality:undefined,bitrate:format==='mp3'?bitrate:undefined})
    return res.status(200).json({ok:true,url:`/api/media?action=file&token=${encodeURIComponent(token)}`})

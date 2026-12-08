@@ -1,5 +1,5 @@
 import {useId} from 'react'
-type Props={id:string;size?:number}
+type Props={id:string;size?:number;monochrome?:boolean}
 const palette:Record<string,[string,string]>={
  'lyrics-video':['#24deaf','#d65af4'],'youtube-mp3':['#00e9be','#27a7f9'],'recorder':['#fc50bd','#a65aff'],
  'vocals':['#a45aff','#2ed9fc'],'quick-trim':['#2ad9f5','#13df99'],
@@ -7,7 +7,7 @@ const palette:Record<string,[string,string]>={
  'pitch':['#e85ed5','#19d7ed'],'spatial':['#18dda6','#aa63ed'],
  'playground':['#15e4ba','#b35cfa'],'library':['#f55db5','#32c9ed'],
 }
-export default function ToolGlyph({id,size=24}:Props){
+export default function ToolGlyph({id,size=24,monochrome=false}:Props){
  const idGradient='audixo-glyph-'+useId().replace(/:/g,'')
  const [start,end]=palette[id]||['#18d8ba','#9962ea']
  let lines
@@ -23,7 +23,7 @@ export default function ToolGlyph({id,size=24}:Props){
  else if(id==='library')lines=<><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M9 5v14m4-10h4m-4 4h4M13 16h2"/></>
  else lines=<><path d="M2.5 12h2l2-5 2.5 10 2.5-12 2.5 15 2.5-10 2 5 1.5-3H22"/><circle cx="12" cy="12" r="9" opacity=".38"/></>
  return <svg className="ax84-neon-svg" width={size} height={size} viewBox="0 0 24 24" role="img" aria-label="" aria-hidden="true">
-  <defs><linearGradient id={idGradient} x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor={start}/><stop offset="100%" stopColor={end}/></linearGradient></defs>
-  <g fill="none" stroke={`url(#${idGradient})`} strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">{lines}</g>
+  {!monochrome&&<defs><linearGradient id={idGradient} x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor={start}/><stop offset="100%" stopColor={end}/></linearGradient></defs>}
+  <g fill="none" stroke={monochrome?'currentColor':`url(#${idGradient})`} strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">{lines}</g>
  </svg>
 }

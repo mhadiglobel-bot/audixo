@@ -7,7 +7,6 @@ import Home from '../src/pages/Home'
 import Features from '../src/pages/Features'
 import HowItWorks from '../src/pages/HowItWorks'
 import About from '../src/pages/AboutV92'
-import Nexivo from '../src/pages/NexivoV92'
 import Pricing from '../src/pages/PricingV92'
 import Changelog from '../src/pages/ChangelogV92'
 import Contact from '../src/pages/Contact'
@@ -30,7 +29,7 @@ import {mp3References,getMp3Reference} from '../src/data/mp3Reference'
 export {mp3References,getMp3Reference}
 export {blogs,faqs,audioTools}
 export {DEMO_TRACKS} from '../src/components/SoundExperience'
-export const pageRoutes:Record<string,React.ComponentType>={'/':Home,'/features':Features,'/how-it-works':HowItWorks,'/about':About,'/nexivo':Nexivo,'/pricing':Pricing,'/changelog':Changelog,'/tools/recorder':Recording,'/contact':Contact,'/blog':Blog,'/faq':FAQ,'/help':Help,'/privacy':Privacy,'/terms':Terms,'/copyright':Copyright,'/editor':Editor,'/library':Library,'/tools/vocals':Vocals,'/tools/trim-audio':QuickTrim,'/tools/echo':Echo,'/tools/slowed-reverb':Slowed,'/tools/pitch':Pitch,'/tools/spatial-motion':Spatial,'/tools/social-video-downloader':YouTubeConverter,'/tools/lyrics-video-maker':LyricsVideoMaker,'/reference/mp3-file-size':Mp3Reference}
+export const pageRoutes:Record<string,React.ComponentType>={'/':Home,'/features':Features,'/how-it-works':HowItWorks,'/about':About,'/pricing':Pricing,'/changelog':Changelog,'/tools/recorder':Recording,'/contact':Contact,'/blog':Blog,'/faq':FAQ,'/help':Help,'/privacy':Privacy,'/terms':Terms,'/copyright':Copyright,'/editor':Editor,'/library':Library,'/tools/vocals':Vocals,'/tools/trim-audio':QuickTrim,'/tools/echo':Echo,'/tools/slowed-reverb':Slowed,'/tools/pitch':Pitch,'/tools/spatial-motion':Spatial,'/tools/social-video-downloader':YouTubeConverter,'/tools/lyrics-video-maker':LyricsVideoMaker,'/reference/mp3-file-size':Mp3Reference}
 // Keep the same sound-provider boundary as src/App.tsx. This entry renders
 // pages without App during SEO generation, so App's provider is not inherited.
 // The provider must also stay INSIDE StaticRouter because it reads useLocation.

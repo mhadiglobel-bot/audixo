@@ -13,6 +13,8 @@ import { createClip, createProject, createTrack, defaultClipFx } from '../editor
 import { formatTime, safeFileName } from '../editor/utils'
 import type { ClipFx } from '../editor/types'
 import { fadeEnvelope, formatEditTime, parseEditTime } from './precision'
+import { LiveEditedTransport } from './LiveEditedTransport'
+import type { LivePreviewHandle } from './LiveEditedTransport'
 
 type QuickMode='trim'|'echo'|'slowed'|'pitch'|'spatial'
 type Props={mode:QuickMode;title:string;eyebrow:string;description:string;tagline?:string}
@@ -37,11 +39,11 @@ const modeGuide:Record<QuickMode,{plain:string;result:string;tip:string}>={
   spatial:{plain:'Add moving stereo motion made for headphones.',result:'Stylized 8D or wider 16D stereo movement.',tip:'Use headphones. Lower orbit speed feels smoother and less distracting.'},
 }
 
-function Slider({label,value,min,max,step,onChange,display,help,active=false,disabled=false,toggle}:{label:string;value:number;min:number;max:number;step:number;onChange:(v:number)=>void;display?:string;help?:string;active?:boolean;disabled?:boolean;toggle?:()=>void}){
+function Slider({label,value,min,max,step,onChange,display,help,active=false,disabled=false}:{label:string;value:number;min:number;max:number;step:number;onChange:(v:number)=>void;display?:string;help?:string;active?:boolean;disabled?:boolean}){
  const progress=Math.max(0,Math.min(100,((value-min)/Math.max(.0001,max-min))*100))
  const adjust=(direction:number)=>onChange(Math.min(max,Math.max(min,Math.round((value+direction*step)*1000)/1000)))
  return <div className={'v13-slider ax96-slider ax108-slider'+(active?' is-active':'')}>
-  <div className="ax108-slider-heading"><div className="ax96-slider-description"><strong>{label}</strong>{help&&<small>{help}</small>}</div><output>{display ?? value}</output>{toggle&&<button type="button" role="switch" aria-label={label+' enabled'} aria-checked={active} className={'ax102-switch ax108-small-switch'+(active?' is-on':'')} onClick={toggle}><span className="ax102-switch-track" aria-hidden="true"><i/></span></button>}</div>
+  <div className="ax108-slider-heading"><div className="ax96-slider-description"><strong>{label}</strong>{help&&<small>{help}</small>}</div><output>{display ?? value}</output></div>
   <div className="ax96-slider-input ax108-slider-input">
    <button type="button" aria-label={'Decrease '+label} disabled={disabled||value<=min} onClick={()=>adjust(-1)}>−</button>
    <div className="ax108-slider-rail" style={{'--ax108-progress':progress+'%'} as CSSProperties}>
@@ -172,35 +174,33 @@ function AudioCompareTransport({audioRef,src,onStart,kind,sourceDuration=0}:{aud
 }
 
 export default function QuickAudioWorkbench({mode,title,eyebrow,description,tagline}:Props){
-  const inputRef=useRef<HTMLInputElement|null>(null);const canvasRef=useRef<HTMLCanvasElement|null>(null);const waveRef=useRef<HTMLDivElement|null>(null);const workbenchRef=useRef<HTMLElement|null>(null);const originalPlayerRef=useRef<HTMLAudioElement|null>(null);const editedPlayerRef=useRef<HTMLAudioElement|null>(null);const [dropActive,setDropActive]=useState(false)
+  const inputRef=useRef<HTMLInputElement|null>(null);const canvasRef=useRef<HTMLCanvasElement|null>(null);const waveRef=useRef<HTMLDivElement|null>(null);const workbenchRef=useRef<HTMLElement|null>(null);const originalPlayerRef=useRef<HTMLAudioElement|null>(null);const editedPlayerRef=useRef<LivePreviewHandle|null>(null);const [dropActive,setDropActive]=useState(false)
   const bufferRef=useRef<AudioBuffer|null>(null);const [fileName,setFileName]=useState('');const [duration,setDuration]=useState(0);const [trimStart,setTrimStart]=useState(0);const [trimEnd,setTrimEnd]=useState(0)
-  const [gainDb,setGainDb]=useState(defaults.gainDb);const [speed,setSpeed]=useState(defaults.speed);const [fadeIn,setFadeIn]=useState(defaults.fadeIn);const [fadeOut,setFadeOut]=useState(defaults.fadeOut)
+  const [gainDb,setGainDb]=useState(defaults.gainDb);const [speed,setSpeed]=useState(defaults.speed);const [fadeIn,setFadeIn]=useState(defaults.fadeIn);const [fadeOut,setFadeOut]=useState(defaults.fadeOut);const [fadesEnabled,setFadesEnabled]=useState(false)
   const [delayMs,setDelayMs]=useState(mode==='slowed'?140:defaults.delayMs);const [delayWet,setDelayWet]=useState(mode==='slowed'?.04:defaults.delayWet);const [feedback,setFeedback]=useState(mode==='slowed'?.12:defaults.feedback);const [reverb,setReverb]=useState(defaults.reverb);const [pitch,setPitch]=useState(defaults.pitch);const [preservePitch,setPreservePitch]=useState(mode==='slowed')
   const [echoEnabled,setEchoEnabled]=useState(true);const [pitchEnabled,setPitchEnabled]=useState(true);const [motionMode,setMotionMode]=useState<'off'|'8d'|'16d'>(defaults.motionMode);const [motionDepth,setMotionDepth]=useState(defaults.motionDepth);const [motionHz,setMotionHz]=useState(defaults.motionHz);const [pan,setPan]=useState(defaults.pan)
   const [format,setFormat]=useState<'mp3'|'wav'>('mp3');const [kbps,setKbps]=useState(320);const [saveLibrary,setSaveLibrary]=useState(true);const [busy,setBusy]=useState('');const [message,setMessage]=useState('')
-  const autoRequestRef=useRef(''),latestRenderKeyRef=useRef('');const [previewUrl,setPreviewUrl]=useState('');const [sourceUrl,setSourceUrl]=useState('');const [previewDirty,setPreviewDirty]=useState(false);const [controlsCollapsed,setControlsCollapsed]=useState(false);const [isFullscreen,setIsFullscreen]=useState(false);const [isPseudoFullscreen,setIsPseudoFullscreen]=useState(false)
+  const [sourceUrl,setSourceUrl]=useState('');const [controlsCollapsed,setControlsCollapsed]=useState(false);const [isFullscreen,setIsFullscreen]=useState(false);const [isPseudoFullscreen,setIsPseudoFullscreen]=useState(false)
   const [longFile,setLongFile]=useState<File|null>(null);const [longDuration,setLongDuration]=useState(0)
   const guide=modeGuide[mode]
-  const manualPreview=duration>90
 
   // Revoke URLs independently: replacing the preview must NOT invalidate original audio.
-  useEffect(()=>()=>{if(previewUrl)URL.revokeObjectURL(previewUrl)},[previewUrl])
   useEffect(()=>()=>{if(sourceUrl)URL.revokeObjectURL(sourceUrl)},[sourceUrl])
   useEffect(()=>{const canvas=canvasRef.current,buffer=bufferRef.current;if(!canvas||!buffer)return;const draw=()=>drawWave(canvas,buffer,trimStart,trimEnd,Math.min(fadeIn,(trimEnd-trimStart)/2),Math.min(fadeOut,(trimEnd-trimStart)/2));draw();const ro=new ResizeObserver(draw);ro.observe(canvas);return()=>ro.disconnect()},[duration,trimStart,trimEnd,fadeIn,fadeOut])
   useEffect(()=>{const on=()=>{const active=Boolean(document.fullscreenElement);setIsFullscreen(active);if(active)setIsPseudoFullscreen(false)};document.addEventListener('fullscreenchange',on);return()=>document.removeEventListener('fullscreenchange',on)},[])
   useEffect(()=>{if(!isPseudoFullscreen)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=previous}},[isPseudoFullscreen])
-  useEffect(()=>{if(bufferRef.current)setPreviewDirty(true)},[trimStart,trimEnd,gainDb,speed,fadeIn,fadeOut,delayMs,delayWet,feedback,reverb,pitch,preservePitch,motionMode,motionDepth,motionHz,pan,echoEnabled,pitchEnabled])
 
   const selectedDuration=Math.max(.001,trimEnd-trimStart)
  const fadeLimit=Math.min(22,selectedDuration/2)
  useEffect(()=>{setFadeIn(current=>Math.min(current,fadeLimit));setFadeOut(current=>Math.min(current,fadeLimit))},[fadeLimit])
+ useEffect(()=>{if(fadeIn>0||fadeOut>0)setFadesEnabled(true)},[fadeIn,fadeOut])
   const selectionStyle=useMemo(()=>({left:`${duration?trimStart/duration*100:0}%`,width:`${duration?(trimEnd-trimStart)/duration*100:0}%`}),[duration,trimStart,trimEnd])
   // Visual fade envelope is drawn directly into the source-aware canvas.
 
-  const resetFx=()=>{setEchoEnabled(true);setPitchEnabled(true);setGainDb(0);setSpeed(1);setFadeIn(0);setFadeOut(0);setDelayMs(mode==='slowed'?140:defaults.delayMs);setDelayWet(mode==='slowed'?.04:defaults.delayWet);setFeedback(mode==='slowed'?.12:defaults.feedback);setReverb(defaults.reverb);setPitch(0);setPreservePitch(mode==='slowed');setMotionMode('8d');setMotionDepth(defaults.motionDepth);setMotionHz(defaults.motionHz);setPan(defaults.pan);setMessage('Settings reset to a clean edit.')}
+  const resetFx=()=>{setEchoEnabled(true);setPitchEnabled(true);setGainDb(0);setSpeed(1);setFadesEnabled(false);setFadeIn(0);setFadeOut(0);setDelayMs(mode==='slowed'?140:defaults.delayMs);setDelayWet(mode==='slowed'?.04:defaults.delayWet);setFeedback(mode==='slowed'?.12:defaults.feedback);setReverb(defaults.reverb);setPitch(0);setPreservePitch(mode==='slowed');setMotionMode('8d');setMotionDepth(defaults.motionDepth);setMotionHz(defaults.motionHz);setPan(defaults.pan);setMessage('Settings reset to a clean edit.')}
   const toggleFullscreen=async()=>{if(isPseudoFullscreen){setIsPseudoFullscreen(false);return}try{if(document.fullscreenElement){await document.exitFullscreen();return}const el=workbenchRef.current;if(el?.requestFullscreen){try{await el.requestFullscreen();return}catch(error){console.warn('Native fullscreen unavailable, using in-page maximize.',error)}}setIsPseudoFullscreen(true)}catch{setIsPseudoFullscreen(true)}}
 
-  const loadFile=async(file?:File)=>{if(!file)return;setBusy('Reading audio…');setMessage('');try{const seconds=await localMetadata(file).catch(()=>0);if(seconds>600||file.size>70*1024*1024){if(!seconds)throw new Error('Your browser could not read the full duration. Try an MP3 or WAV source.');if(mode==='trim'){setLongFile(file);setLongDuration(seconds);return}throw new Error('Use a recording under 10 minutes for browser effects, or trim it in the Full Editor first.')}const buffer=await decodeAudio(await file.arrayBuffer());bufferRef.current=buffer;setFileName(file.name);setDuration(buffer.duration);setTrimStart(0);setTrimEnd(buffer.duration);resetFx();setSourceUrl(URL.createObjectURL(file));setPreviewUrl('');setPreviewDirty(true);setMessage(buffer.duration>90?'Audio loaded. Use Preview Edit when you are ready to render.':'Audio loaded. Your processed preview prepares automatically.')}catch(error){console.error(error);setMessage(error instanceof Error?error.message:'This file could not be decoded in the current browser.')}finally{setBusy('')}}
+  const loadFile=async(file?:File)=>{if(!file)return;setBusy('Reading audio…');setMessage('');try{const seconds=await localMetadata(file).catch(()=>0);if(seconds>600||file.size>70*1024*1024){if(!seconds)throw new Error('Your browser could not read the full duration. Try an MP3 or WAV source.');if(mode==='trim'){setLongFile(file);setLongDuration(seconds);return}throw new Error('Use a recording under 10 minutes for browser effects, or trim it in the Full Editor first.')}const buffer=await decodeAudio(await file.arrayBuffer());bufferRef.current=buffer;setFileName(file.name);setDuration(buffer.duration);setTrimStart(0);setTrimEnd(buffer.duration);resetFx();setSourceUrl(URL.createObjectURL(file));setMessage('Audio loaded. Play either version to compare.')}catch(error){console.error(error);setMessage(error instanceof Error?error.message:'This file could not be decoded in the current browser.')}finally{setBusy('')}}
 
   const setTrim=(kind:'start'|'end',t:number)=>{const gap=Math.min(.02,duration);if(kind==='start')setTrimStart(Math.max(0,Math.min(t,trimEnd-gap)));else setTrimEnd(Math.min(duration,Math.max(t,trimStart+gap)))}
   const setHandleFromX=(kind:'start'|'end',clientX:number)=>{const host=waveRef.current;if(!host||!duration)return;const r=host.getBoundingClientRect();const t=Math.max(0,Math.min(duration,((clientX-r.left)/r.width)*duration));setTrim(kind,t)}
@@ -221,16 +221,10 @@ export default function QuickAudioWorkbench({mode,title,eyebrow,description,tagl
 
   const render=async()=>{const {project,buffers}=makeProject();return renderProject(project,buffers,{normalize:true,stereoRepair:true,sampleRate:44100})}
   const previewKey=[sourceUrl,trimStart,trimEnd,gainDb,speed,fadeIn,fadeOut,delayMs,delayWet,feedback,reverb,pitch,preservePitch,motionMode,motionDepth,motionHz,pan,echoEnabled,pitchEnabled].join('|')
-  latestRenderKeyRef.current=previewKey
+  const previewDuration=selectedDuration/((mode==='trim'||mode==='slowed'?speed:1)*Math.pow(2,(mode==='pitch'&&pitchEnabled?pitch:0)/12))
+  const preview=()=>editedPlayerRef.current?.play()
 
-  const preview=async()=>{if(!bufferRef.current)return;const expected=previewKey;setBusy('Preparing processed audio…');try{const {buffer}=await render();const url=URL.createObjectURL(encodeWav(buffer));if(latestRenderKeyRef.current===expected){setPreviewUrl(url);setPreviewDirty(false);setMessage('Your processed audio is ready. Play either version to compare.')}else URL.revokeObjectURL(url)}catch(error){console.error(error);setMessage('Automatic preview unavailable. Choose Try preview to retry.')}finally{setBusy('')}}
-  useEffect(()=>{
-   if(manualPreview||!sourceUrl||!previewDirty||!!busy||!bufferRef.current||autoRequestRef.current===previewKey)return
-   const timer=window.setTimeout(()=>{autoRequestRef.current=previewKey;void preview()},1100)
-   return()=>window.clearTimeout(timer)
-  },[sourceUrl,previewDirty,busy,previewKey,manualPreview])
-
-  const exportAudio=async()=>{if(!bufferRef.current)return;setBusy('Preparing download…');try{const {buffer}=await render();const blob=format==='mp3'?await encodeMp3(buffer,kbps):encodeWav(buffer);const base=safeFileName(fileName.replace(/\.[^/.]+$/,'')||'audiox-audio');downloadBlob(blob,`${base}-${mode}.${format}`);if(saveLibrary)await saveMixToLibrary({name:`${base} · ${title}`,blob,format,kbps,duration:buffer.duration});emitAudixoSuccess();setMessage(`${format.toUpperCase()} downloaded${saveLibrary?' and saved to your local Library':''}.`)}catch(error){console.error(error);setMessage('Export failed in this browser. Try MP3/WAV source audio or another current browser.')}finally{setBusy('')}}
+  const exportAudio=async()=>{if(!bufferRef.current)return;editedPlayerRef.current?.pause();originalPlayerRef.current?.pause();setBusy('Preparing download…');try{const {buffer}=await render();const blob=format==='mp3'?await encodeMp3(buffer,kbps):encodeWav(buffer);const base=safeFileName(fileName.replace(/\.[^/.]+$/,'')||'audiox-audio');downloadBlob(blob,`${base}-${mode}.${format}`);if(saveLibrary)await saveMixToLibrary({name:`${base} · ${title}`,blob,format,kbps,duration:buffer.duration});emitAudixoSuccess();setMessage(`${format.toUpperCase()} downloaded${saveLibrary?' and saved to your local Library':''}.`)}catch(error){console.error(error);setMessage('Export failed in this browser. Try MP3/WAV source audio or another current browser.')}finally{setBusy('')}}
 
   const presets:QuickPreset[]=mode==='trim'?
     [
@@ -332,7 +326,7 @@ export default function QuickAudioWorkbench({mode,title,eyebrow,description,tagl
         <div className="ax28-upload-formats"><b>MP3</b><b>WAV</b><b>M4A</b><b>FLAC</b><b>OGG</b></div>
         <em>Private to your browser · Preview before exporting</em>
       </button>:<>
-        <div className="v13-progress-strip ax27-progress-strip"><span className="done">✓ Audio ready</span><span className={!controlsCollapsed?'active':''}>Adjust {title}</span><span className={previewUrl&&!previewDirty?'done':''}>Preview</span><span>Download</span></div>
+        <div className="v13-progress-strip ax27-progress-strip"><span className="done">✓ Audio ready</span><span className={!controlsCollapsed?'active':''}>Adjust {title}</span><span className="done">Preview</span><span>Download</span></div>
         <div className={`ax27-quick-grid ${controlsCollapsed?'single':''}`}>
           <div className="ax108-media-column"><section className="v13-wave-card ax27-timeline-card">
             <header className="ax27-timeline-head"><div><small>YOUR TIMELINE</small><strong>{fileName}</strong></div><div><span>ACTIVE RANGE</span><b>{formatEditTime(trimStart)} → {formatEditTime(trimEnd)}</b></div></header>
@@ -355,33 +349,32 @@ export default function QuickAudioWorkbench({mode,title,eyebrow,description,tagl
 
           </section>
 
-        <section className={`ax68-compare-stage ax108-compare-stage ${previewUrl&&previewDirty?'is-stale':''}`} aria-label="Compare original and processed audio">
-          <header className="ax68-compare-heading"><div><small>LISTEN & COMPARE</small><strong>Original vs. edited</strong></div><span>{previewUrl&&!previewDirty?'Edited preview ready':'Original audio available'}</span></header>
+        <section className="ax68-compare-stage ax108-compare-stage" aria-label="Compare original and processed audio">
+          <header className="ax68-compare-heading"><div><small>LISTEN & COMPARE</small><strong>Original vs. edited</strong></div><span>Live preview ready</span></header>
           <div className="ax68-compare-grid">
             <article className="ax68-compare-audio ax68-compare-original"><div className="ax68-player-title"><span className="ax68-player-icon">♫</span><div><small>01 / SOURCE</small><strong>Original audio</strong></div><b>UNCHANGED</b></div>
               <AudioCompareTransport audioRef={originalPlayerRef} src={sourceUrl} kind="original" sourceDuration={duration} onStart={()=>editedPlayerRef.current?.pause()}/>
               <p>The untouched original track.</p>
             </article>
-            <article className="ax68-compare-audio ax68-compare-edited"><div className="ax68-player-title"><span className="ax68-player-icon">✦</span><div><small>02 / PROCESSED</small><strong>Edited preview</strong></div><b>{previewUrl&&!previewDirty?'READY':previewUrl&&previewDirty?'CHANGED':'PENDING'}</b></div>
-              {previewUrl&&!previewDirty?<AudioCompareTransport audioRef={editedPlayerRef} src={previewUrl} kind="edited" onStart={()=>originalPlayerRef.current?.pause()}/>:
-               <div className="ax96-preview-pending" role="status"><i className="ax96-preview-spinner" aria-hidden="true"/><span>{busy?'Processing your edit…':manualPreview?'Ready when you are. Render the edited preview on demand.':previewDirty?'Preparing your new sound…':'The preview is being prepared.'}</span><button type="button" disabled={Boolean(busy)} onClick={()=>void preview()}>Try preview <span aria-hidden="true">↗</span></button></div>}
-              <p>{previewUrl&&!previewDirty?'Play your processed sound.':manualPreview?'Long audio only renders a new preview when you ask.':'Your processed preview updates automatically after every adjustment.'}</p>
+            <article className="ax68-compare-audio ax68-compare-edited"><div className="ax68-player-title"><span className="ax68-player-icon">✦</span><div><small>02 / PROCESSED</small><strong>Edited preview</strong></div><b>READY</b></div>
+              <LiveEditedTransport ref={editedPlayerRef} source={sourceUrl} revision={previewKey} duration={previewDuration} project={makeProject} onStart={()=>originalPlayerRef.current?.pause()}/>
+              <p>Hear your current edits without rendering a file.</p>
             </article>
           </div>
         </section>
           </div>
           {!controlsCollapsed&&<aside className="v13-controls-card ax27-control-dock">
             <div className="v13-controls-head ax27-controls-head"><div><small>DEDICATED SETTINGS</small><strong>{title}</strong><p>{guide.tip}</p></div><button onClick={resetFx}>Reset</button></div>
-            <div className="v13-preset-row ax27-preset-row">{presets.map(p=><button key={p.name} onClick={()=>{p.apply();if(mode==='echo')setEchoEnabled(true);if(mode==='pitch')setPitchEnabled(true);emitAudixoInteraction();setMessage(`${p.name} preset applied. ${manualPreview?'Use Preview Edit when ready.':'Your preview updates automatically.'}`)}}><strong>{p.name}</strong><small>{p.note}</small></button>)}</div>
+            <div className="v13-preset-row ax27-preset-row">{presets.map(p=><button key={p.name} onClick={()=>{p.apply();if(mode==='echo')setEchoEnabled(true);if(mode==='pitch')setPitchEnabled(true);emitAudixoInteraction();setMessage(`${p.name} preset applied.`)}}><strong>{p.name}</strong><small>{p.note}</small></button>)}</div>
             {mode==='echo'&&<><SettingToggle label="Echo processing" help="Enable or bypass the entire echo chain." value={echoEnabled} onChange={setEchoEnabled}/><div className={`v13-slider-grid ax100-slider-stack ${!echoEnabled?'ax71-controls-bypassed':''}`}><Slider label="Delay time" help="Space between repeats" value={delayMs} min={40} max={900} step={5} display={`${Math.round(delayMs)} ms`} active onChange={setDelayMs}/><Slider label="Echo amount" help="How much repeat you hear" value={delayWet} min={0} max={.6} step={.01} display={`${Math.round(delayWet*100)}%`} active={delayWet>.01} onChange={setDelayWet}/><Slider label="Feedback" help="How long repeats continue" value={feedback} min={0} max={.7} step={.01} display={`${Math.round(feedback*100)}%`} active={feedback>.01} onChange={setFeedback}/><Slider label="Output volume" help="Final loudness" value={gainDb} min={-18} max={6} step={.5} display={`${gainDb>0?'+':''}${gainDb.toFixed(1)} dB`} active={Math.abs(gainDb)>.01} onChange={setGainDb}/></div></>}
             {mode==='slowed'&&<><SettingToggle label="Pitch Lock" help={preservePitch?"Preserve the voice pitch while slowing.":"Use tape-style pitch movement."} value={preservePitch} onChange={setPreservePitch}/><div className="v13-slider-grid ax97-slider-group ax100-slider-stack"><Slider label="Slow speed" help="Lower number = slower" value={speed} min={.5} max={1} step={.01} display={`${speed.toFixed(2)}×`} active={Math.abs(speed-1)>.01} onChange={setSpeed}/><Slider label="Reverb" help="Room / space amount" value={reverb} min={0} max={.7} step={.01} display={`${Math.round(reverb*100)}%`} active={reverb>.01} onChange={setReverb}/><Slider label="Echo amount" help="Repeat mixed into slowed audio" value={delayWet} min={0} max={.45} step={.01} display={`${Math.round(delayWet*100)}%`} active={delayWet>.045} onChange={setDelayWet}/><Slider label="Echo delay" help="Time between repeats" value={delayMs} min={60} max={600} step={5} display={`${Math.round(delayMs)} ms`} active={delayWet>.045} onChange={setDelayMs}/></div></>}
             {mode==='pitch'&&<><SettingToggle label="Pitch processing" help="Bypass pitch without losing your chosen semitone value." value={pitchEnabled} onChange={setPitchEnabled}/><div className={`v13-slider-grid ax100-slider-stack ${!pitchEnabled?'ax71-controls-bypassed':''}`}><Slider label="Pitch" help="Deep ↔ bright" value={pitch} min={-12} max={12} step={1} display={`${pitch>0?'+':''}${pitch} st`} active={pitch!==0} onChange={setPitch}/><Slider label="Output volume" help="Final loudness" value={gainDb} min={-18} max={6} step={.5} display={`${gainDb>0?'+':''}${gainDb.toFixed(1)} dB`} active={Math.abs(gainDb)>.01} onChange={setGainDb}/></div></>}
             {mode==='spatial'&&<><div className="ax100-mode-control"><div className="ax100-mode-heading"><strong>Stereo motion</strong><small>8D / 16D movement</small></div><SegmentedControl label="Spatial motion mode" value={motionMode} options={[{value:'off',label:'Off'},{value:'8d',label:'8D'},{value:'16d',label:'16D'}]} onChange={next=>setMotionMode(next as 'off'|'8d'|'16d')} tone="violet"/></div><div className={`v13-slider-grid ax97-slider-group ax100-slider-stack ${motionMode==='off'?'is-bypassed':''}`}><Slider label="Motion depth" help="How far left/right" value={motionDepth} min={0} max={.98} step={.01} display={`${Math.round(motionDepth*100)}%`} active={motionDepth>.01&&motionMode!=='off'} onChange={setMotionDepth}/><Slider label="Orbit speed" help="How quickly sound moves" value={motionHz} min={.03} max={.8} step={.01} display={`${motionHz.toFixed(2)} Hz`} active={motionMode!=='off'} onChange={setMotionHz}/><Slider label="Pan" help="Position the stereo image" value={pan} min={-1} max={1} step={.01} display={Math.abs(pan)<.01?'Center':pan<0?`${Math.round(Math.abs(pan)*100)}% L`:`${Math.round(pan*100)}% R`} active={Math.abs(pan)>.01} onChange={setPan}/></div></>}
 
             <section className="ax108-fades" aria-label="Audio fades">
-              <div className="ax108-fade-heading">FADES</div>
+              <SettingToggle label="Fades" help="One switch for both edges. Keep either duration at zero to skip it." value={fadesEnabled} onChange={enabled=>{setFadesEnabled(enabled);if(!enabled){setFadeIn(0);setFadeOut(0)}}}/>
               {([{label:'Fade in',value:fadeIn,set:setFadeIn},{label:'Fade out',value:fadeOut,set:setFadeOut}]).map(({label,value,set})=>
-                <Slider key={label} label={label} value={value} min={0} max={fadeLimit} step={.05} display={value?value.toFixed(2)+' s':'Off'} active={value>0} disabled={value<=0} toggle={()=>set(value>0?0:Math.min(.8,selectedDuration/4))} onChange={set}/>)}
+                <Slider key={label} label={label} value={value} min={0} max={fadeLimit} step={.05} display={value.toFixed(2)+' s'} active={value>0} disabled={!fadesEnabled} onChange={set}/>)}
             </section>
           </aside>}
         </div>
@@ -392,7 +385,7 @@ export default function QuickAudioWorkbench({mode,title,eyebrow,description,tagl
             return <article className="ax108-edit-card" key={item.id}><i aria-hidden="true">✦</i><div><strong>{title}</strong><small>{rest.length?rest.join(' · '):'Active'}</small></div><button type="button" title={'Remove '+title} aria-label={'Remove '+title} onClick={item.remove}>×</button></article>
           })}</div>:<p>No edits yet. Any changes you make will appear here.</p>}
         </section>
-        <section className="ax27-export-dock"><div><label>FORMAT<AudixoSelect ariaLabel="Audio export format" value={format} options={[{value:'mp3',label:'MP3'},{value:'wav',label:'WAV'}]} onChange={v=>setFormat(v as 'mp3'|'wav')}/></label>{format==='mp3'&&<label>QUALITY<AudixoSelect ariaLabel="Audio bitrate" value={String(kbps)} options={[96,128,192,256,320].map(v=>({value:String(v),label:`${v} kbps`}))} onChange={v=>setKbps(Number(v))}/></label>}<label className="v13-check"><input type="checkbox" checked={saveLibrary} onChange={e=>setSaveLibrary(e.target.checked)}/><span>Save to Library</span></label></div><div><button className="button button-glass" disabled={Boolean(busy)} onClick={preview}>{previewDirty&&previewUrl?'Refresh Preview':'Preview Edit'}</button><button className="button button-primary" disabled={Boolean(busy)} onClick={exportAudio}>{busy||`Download ${format.toUpperCase()}`}</button></div></section>
+        <section className="ax27-export-dock"><div><label>FORMAT<AudixoSelect ariaLabel="Audio export format" value={format} options={[{value:'mp3',label:'MP3'},{value:'wav',label:'WAV'}]} onChange={v=>setFormat(v as 'mp3'|'wav')}/></label>{format==='mp3'&&<label>QUALITY<AudixoSelect ariaLabel="Audio bitrate" value={String(kbps)} options={[96,128,192,256,320].map(v=>({value:String(v),label:`${v} kbps`}))} onChange={v=>setKbps(Number(v))}/></label>}<label className="v13-check"><input type="checkbox" checked={saveLibrary} onChange={e=>setSaveLibrary(e.target.checked)}/><span>Save to Library</span></label></div><div><button className="button button-glass" disabled={Boolean(busy)} onClick={preview}>Play edited preview</button><button className="button button-primary" disabled={Boolean(busy)} onClick={exportAudio}>{busy||`Download ${format.toUpperCase()}`}</button></div></section>
 
         {message&&<div className="v13-tool-message ax27-tool-message">{message}</div>}
       </>}

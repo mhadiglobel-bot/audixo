@@ -32,7 +32,7 @@ export default function Seo({title,description=site.description,path='/',schema}
    script.id='site-identity-schema';script.type='application/ld+json'
    script.textContent=JSON.stringify(website)
    if(!identity)document.head.append(script)
-   const org={'@context':'https://schema.org','@type':'Organization','@id':site.url+'/#organization',name:'AUDIXO Studio',alternateName:'AUDIXO',url:site.url+'/',logo:{'@type':'ImageObject',url:site.url+'/favicon.png',contentUrl:site.url+'/favicon.png',width:256,height:256},parentOrganization:{'@type':'Organization',name:'Nexivo'}}
+   const org={'@context':'https://schema.org','@type':'Organization','@id':site.url+'/#organization',name:'AUDIXO Studio',alternateName:'AUDIXO',url:site.url+'/',logo:{'@type':'ImageObject',url:site.url+'/favicon.png',contentUrl:site.url+'/favicon.png',width:256,height:256}}
    const existingOrg=document.getElementById('organization-identity-schema')
    const orgScript=(existingOrg as HTMLScriptElement|null)||document.createElement('script')
    orgScript.id='organization-identity-schema';orgScript.type='application/ld+json'

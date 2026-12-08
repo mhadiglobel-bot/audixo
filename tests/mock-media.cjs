@@ -21,13 +21,15 @@ async function call(h,r){const response=resFactory();await h(r,response);return 
  for(const badUrl of ['http://www.instagram.com/reel/ABC123','https://localhost/admin','https://127.0.0.1/','https://instagram.com.evil.com/reel/ABC123','https://www.tiktok.com/@example/video/123456789012345678','https://www.youtube.com/channel/UCSample'])assert.throws(()=>youtube.parseVideoUrl(badUrl));
  const m=await call(handler,req('POST','meta',{url:'https://youtu.be/dQw4w9WgXcQ'}));assert.equal(m.statusCode,200);assert.equal(m.text.title,'Example Video');assert.equal(m.text.qualities.length,2);const special=youtube.formatQualities({formats:[{height:180,vcodec:'avc1',url:'https://r1.googlevideo.com/videoplayback'},{height:144,vcodec:'avc1',url:'https://r1.googlevideo.com/videoplayback'}]});assert.deepEqual(special.map(x=>x.value),['180','144'],'Nonstandard source heights must not be discarded');
  const social=await call(handler,req('POST','meta',{url:'https://www.instagram.com/reel/ABC1234567/'}));assert.equal(social.statusCode,200);assert.equal(social.text.platform,'Instagram');
- const start=await call(handler,req('POST','start',{url:'https://www.youtube.com/watch?v=dQw4w9WgXcQ',format:'mp3',bitrate:320}));assert.equal(start.statusCode,200);const url=new URL('https://audixo.local'+start.text.url);const token=url.searchParams.get('token');assert.ok(token);
+ const start=await call(handler,req('POST','start',{url:'https://www.youtube.com/watch?v=dQw4w9WgXcQ',format:'mp3',bitrate:128}));assert.equal(start.statusCode,200);const url=new URL('https://audixo.local'+start.text.url);const token=url.searchParams.get('token');assert.ok(token);assert.equal(youtube.readToken(token).bitrate,128);
+ const badBitrate=await call(handler,req('POST','start',{url:'https://www.youtube.com/watch?v=dQw4w9WgXcQ',format:'mp3',bitrate:999}));assert.equal(badBitrate.statusCode,400);
  const f=await call(handler,req('GET','file',{},{}));assert.equal(f.statusCode,403);
  const bad=await call(admin,req('POST','',{password:'bad',cookiesText:'# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t1999999999\tSID\ttest'}));assert.equal(bad.statusCode,403);
  const ok=await call(admin,req('POST','',{password:'example-test-password-12345',cookiesText:'# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t1999999999\tSID\ttest'}));assert.equal(ok.statusCode,200);assert.equal(ok.text.ok,true);
  const after=await call(handler,req('POST','meta',{url:'https://youtu.be/dQw4w9WgXcQ'}));assert.equal(after.statusCode,200);
  const f2=await call(handler,{method:'GET',query:{action:'file',token},headers:{}});assert.equal(f2.statusCode,200);assert.equal(Buffer.concat(f2.buf.map(Buffer.from)).toString(),'FAKE_MP3');
  const ffArgs=JSON.parse(fs.readFileSync(dest+'/ffmpeg-args.json','utf8')),headerIndex=ffArgs.indexOf('-headers');
+ assert.equal(ffArgs[ffArgs.indexOf('-b:a')+1],'128k','Selected bitrate must reach the actual encoder');
  assert.ok(headerIndex>0,'FFmpeg must forward source CDN request headers');
  assert.match(ffArgs[headerIndex+1],/Origin: https:\/\/www\.youtube\.com\r\n/);
  assert.match(ffArgs[headerIndex+1],/Accept-Language: en-US,en;q=0\.9\r\n/);

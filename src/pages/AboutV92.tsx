@@ -2,7 +2,6 @@ import {Link} from 'react-router-dom'
 import Seo from '../components/Seo'
 import SiteShell from '../components/SiteShell'
 import Icon from '../editor/Icons'
-import NexivoOriginal from '../components/NexivoOriginal'
 
 const journey=[
  {n:'01',title:'Import',copy:'Bring your audio in without losing the original source.'},
@@ -30,7 +29,6 @@ export default function AboutV92(){
    <section className="ax94-journey-section"><div className="ax94-section-heading"><span className="ax92-eyebrow">THE CREATIVE FLOW</span><h2>Four simple steps. <span>One creative flow.</span></h2></div><ol className="ax94-journey">{journey.map((s,i)=><li key={s.n} style={{'--ax94-index':i} as React.CSSProperties}><span className="ax94-journey-number">{s.n}</span><h3>{s.title}</h3><p>{s.copy}</p></li>)}</ol></section>
    <section className="ax94-about-clarity"><div><span className="ax92-eyebrow">FOCUSED POWER</span><h2>Powerful sound.<br/><span>Made beautifully simple.</span></h2><p>From quick trims and fades to reverb, pitch and spatial sound, AUDIXO puts creative control directly in your browser. No bloated setup or account needed.</p></div><div className="ax94-feature-tags"><span>Original waveform</span><span>Removable edits</span><span>Live audio preview</span><span>Local export</span></div></section>
    <section className="ax94-principles"><div className="ax94-section-heading"><span className="ax92-eyebrow">DESIGN PRINCIPLES</span><h2>Built around <span>your workflow.</span></h2></div><div className="ax94-principle-list">{principles.map(p=><article key={p.n}><span>{p.n}</span><div><h3>{p.title}</h3><p>{p.copy}</p></div></article>)}</div></section>
-   <footer className="ax94-parent-signature"><Link to="/nexivo" aria-label="Explore Nexivo"><NexivoOriginal compact /></Link><div><span className="ax92-eyebrow">THE PARENT COMPANY</span><h2>Powered by Nexivo.</h2><p>AUDIXO is part of Nexivo's approach to practical digital products and creative research.</p></div><Link className="ax94-text-link" to="/nexivo">Meet Nexivo <Icon name="arrowUpRight" size={16}/></Link></footer>
   </main>
  </SiteShell>
 }

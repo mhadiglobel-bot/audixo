@@ -24,7 +24,6 @@ export const site = {
  name:domain.siteName,shortName:domain.siteName,
  url:configured,
  email:(manualSupportEmail||envEmail).trim(),
- company:'Nexivo',
  description:'AUDIXO is a free online audio studio with a hands-on sound playground, real-time echo and reverb previews, precision trimming, vocal separation, mixing and permitted public social-video MP3 or MP4 downloads.'
 }
 export const contactEmailReady=Boolean(site.email)

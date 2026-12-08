@@ -22,7 +22,6 @@ export type ProductTool = {
  * Each task gets its own interface instead of dropping users into the full DAW.
  */
 export const productTools: ProductTool[] = [
-  {id:'lyrics-video',name:'Lyrics Video Maker',route:'/tools/lyrics-video-maker',short:'Turn an audio recording into a synchronized lyric video with editable Roman text and MP4 export.',group:'Create',icon:'♫',bullets:['Timed lyrics with AI draft or LRC import','Roman text + word highlighting','Landscape and portrait MP4 export']},
   {
     id: 'youtube-mp3',
     name: 'MP3 & MP4 Downloader',
@@ -30,10 +29,11 @@ export const productTools: ProductTool[] = [
     short: 'Convert permitted public YouTube videos and Instagram Reels into MP3 audio or MP4 video.',
     group: 'Convert',
     icon: '↓',
-    bullets: ['YouTube videos and Instagram Reels', '320 kbps MP3 output', 'Source-confirmed MP4 resolution'],
+    bullets: ['YouTube videos and Instagram Reels', 'Selectable MP3 bitrate', 'Source-confirmed MP4 resolution'],
   },
-  {id:"recorder",name:"Audio Recorder",route:"/tools/recorder",short:"Capture a microphone take, preview it and add it to your mix.",group:"Record",icon:"●",bullets:["Local microphone recording","Pause and resume","Add directly to Studio"]},
   {id:'vocals',name:'Vocals & Music',route:'/tools/vocals',short:'Separate lyrics/vocals from music, drums, bass and other instruments, then rebuild the mix.',group:'AI Stems',icon:'▥',bullets:['Studio AI separation','Five editable stem tracks','Music & beat replacement library']},
+  {id:'lyrics-video',name:'Lyrics Video Maker',route:'/tools/lyrics-video-maker',short:'Turn an audio recording into a synchronized lyric video with editable Roman text and MP4 export.',group:'Create',icon:'♫',bullets:['Timed lyrics with AI draft or LRC import','Roman text + word highlighting','Landscape, portrait and square MP4 export']},
+  {id:"recorder",name:"Audio Recorder",route:"/tools/recorder",short:"Capture a microphone take, preview it and add it to your mix.",group:"Record",icon:"●",bullets:["Local microphone recording","Pause and resume","Add directly to Studio"]},
   {
     id: 'quick-trim',
     name: 'Trim Audio',

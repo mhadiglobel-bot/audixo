@@ -75,7 +75,7 @@ try{
  await page.getByRole('button',{name:/Analyze/}).click()
  await page.getByText('Browser direct',{exact:false}).first().waitFor({state:'visible',timeout:25_000})
  const saving=page.waitForEvent('download',{timeout:60_000})
- await page.getByRole('button',{name:/Download MP3/}).click()
+ await page.getByRole('button',{name:/Download original MP3/}).click()
  const directDownload=await saving
  assert(directDownload.suggestedFilename().endsWith('.mp3'))
  console.log('DIRECT HTTPS MP3 BROWSER PASS',directDownload.suggestedFilename())

@@ -12,6 +12,7 @@ import { saveMixToLibrary } from '../editor/library'
 import { createClip, createProject, createTrack, defaultClipFx } from '../editor/project'
 import { formatTime, safeFileName } from '../editor/utils'
 import type { ClipFx } from '../editor/types'
+import { fadeEnvelope, formatEditTime, parseEditTime } from './precision'
 
 type QuickMode='trim'|'echo'|'slowed'|'pitch'|'spatial'
 type Props={mode:QuickMode;title:string;eyebrow:string;description:string;tagline?:string}
@@ -36,18 +37,34 @@ const modeGuide:Record<QuickMode,{plain:string;result:string;tip:string}>={
   spatial:{plain:'Add moving stereo motion made for headphones.',result:'Stylized 8D or wider 16D stereo movement.',tip:'Use headphones. Lower orbit speed feels smoother and less distracting.'},
 }
 
-function Slider({label,value,min,max,step,onChange,display,help,active=false}:{label:string;value:number;min:number;max:number;step:number;onChange:(v:number)=>void;display?:string;help?:string;active?:boolean}){
+function Slider({label,value,min,max,step,onChange,display,help,active=false,disabled=false,toggle}:{label:string;value:number;min:number;max:number;step:number;onChange:(v:number)=>void;display?:string;help?:string;active?:boolean;disabled?:boolean;toggle?:()=>void}){
  const progress=Math.max(0,Math.min(100,((value-min)/Math.max(.0001,max-min))*100))
- const down=()=>onChange(Math.max(min,Math.round((value-step)*1000)/1000))
- const up=()=>onChange(Math.min(max,Math.round((value+step)*1000)/1000))
- return <div className={'v13-slider ax96-slider'+(active?' is-active':'')}>
-  <div className="ax96-slider-description"><strong>{label}</strong>{help&&<small>{help}</small>}</div>
-  <div className="ax96-slider-input"><button type="button" aria-label={'Decrease '+label} disabled={value<=min} onClick={down}>−</button>
-   <input aria-label={label} type="range" min={min} max={max} step={step} value={value} onChange={e=>onChange(Number(e.target.value))} style={{"--ax100-progress":progress+"%","--ax102-progress-mid":(progress/2)+"%"} as CSSProperties}/>
-   <button type="button" aria-label={'Increase '+label} disabled={value>=max} onClick={up}>+</button>
-   <output>{display ?? value}</output>
+ const adjust=(direction:number)=>onChange(Math.min(max,Math.max(min,Math.round((value+direction*step)*1000)/1000)))
+ return <div className={'v13-slider ax96-slider ax108-slider'+(active?' is-active':'')}>
+  <div className="ax108-slider-heading"><div className="ax96-slider-description"><strong>{label}</strong>{help&&<small>{help}</small>}</div><output>{display ?? value}</output>{toggle&&<button type="button" role="switch" aria-label={label+' enabled'} aria-checked={active} className={'ax102-switch ax108-small-switch'+(active?' is-on':'')} onClick={toggle}><span className="ax102-switch-track" aria-hidden="true"><i/></span></button>}</div>
+  <div className="ax96-slider-input ax108-slider-input">
+   <button type="button" aria-label={'Decrease '+label} disabled={disabled||value<=min} onClick={()=>adjust(-1)}>−</button>
+   <div className="ax108-slider-rail" style={{'--ax108-progress':progress+'%'} as CSSProperties}>
+    <div aria-hidden="true" className="ax108-slider-fill"/>
+    <input aria-label={label} aria-valuetext={display} type="range" min={min} max={max} step={step} value={value} disabled={disabled} onChange={e=>onChange(Number(e.target.value))}/>
+   </div>
+   <button type="button" aria-label={'Increase '+label} disabled={disabled||value>=max} onClick={()=>adjust(1)}>+</button>
   </div>
  </div>
+}
+
+function TimeField({label,value,onChange}:{label:string;value:number;onChange:(seconds:number)=>void}){
+ const [draft,setDraft]=useState<string|null>(null)
+ const [invalid,setInvalid]=useState(false)
+ const commit=(raw:string)=>{
+  const next=parseEditTime(raw)
+  if(next===null){setInvalid(true);return}
+  setInvalid(false);setDraft(null);onChange(next)
+ }
+ return <label><span>{label}</span><input type="text" autoComplete="off" spellCheck={false} aria-label={label+' time'} aria-invalid={invalid} value={draft??formatEditTime(value)} onChange={e=>{setInvalid(false);setDraft(e.currentTarget.value)}} onBlur={e=>{if(draft!==null)commit(e.currentTarget.value)}} onKeyDown={e=>{
+  if(e.key==='Enter'){e.preventDefault();commit(e.currentTarget.value)}
+  if(e.key==='Escape'){setInvalid(false);setDraft(null)}
+ }}/>{invalid&&<small role="status">Enter a time like 00:12.500.</small>}</label>
 }
 
 type SegmentOption={value:string;label:string}
@@ -68,36 +85,59 @@ function SettingToggle({label,help,value,onChange,tone='green'}:{label:string;he
  </div>
 }
 
-function drawWave(canvas:HTMLCanvasElement,buffer:AudioBuffer,trimStart=0,trimEnd=buffer.duration,fadeIn=0,fadeOut=0){
- const rect=canvas.getBoundingClientRect();if(rect.width<2||rect.height<2)return
+type Peak={min:number;max:number}
+const waveCache=new WeakMap<AudioBuffer,Map<number,Peak[]>>()
+function waveformPeaks(buffer:AudioBuffer,cols:number,start=0,end=buffer.duration){
+ let bins=waveCache.get(buffer)
+ if(!bins){bins=new Map();waveCache.set(buffer,bins)}
+ const whole=start===0&&end===buffer.duration
+ if(whole&&bins.has(cols))return bins.get(cols)!
+ const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i))
+ const peaks=Array.from({length:cols},(_,x)=>{
+  const frame=(v:number)=>Math.min(buffer.length,Math.floor((start+(end-start)*v)*buffer.sampleRate))
+  const a=frame(x/cols),b=Math.max(a+1,frame((x+1)/cols))
+  let min=0,max=0
+  for(let i=a;i<b;i+=Math.max(1,Math.floor((b-a)/32))){
+   for(const ch of channels){const v=ch[i]||0;min=Math.min(min,v);max=Math.max(max,v)}
+  }
+  return {min,max}
+ })
+ if(whole){if(bins.size>5)bins.clear();bins.set(cols,peaks)}
+ return peaks
+}
+function drawWave(canvas:HTMLCanvasElement,buffer:AudioBuffer,trimStart=0,trimEnd=buffer.duration,fadeIn=0,fadeOut=0,viewStart=0,viewEnd=buffer.duration){
+ const rect=canvas.getBoundingClientRect();if(rect.width<2||rect.height<2||viewEnd<=viewStart)return
  const dpr=Math.min(window.devicePixelRatio||1,3);canvas.width=Math.floor(rect.width*dpr);canvas.height=Math.floor(rect.height*dpr)
  const ctx=canvas.getContext('2d');if(!ctx)return;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,rect.width,rect.height)
- const channels=Array.from({length:Math.max(1,buffer.numberOfChannels)},(_,i)=>buffer.getChannelData(i))
- const center=rect.height/2,amp=rect.height*.40,cols=Math.max(160,Math.floor(rect.width))
+ const center=rect.height/2,amp=rect.height*.43,cols=Math.max(80,Math.ceil(rect.width))
+ const peaks=waveformPeaks(buffer,cols,viewStart,viewEnd),span=viewEnd-viewStart
  const gradient=ctx.createLinearGradient(0,0,rect.width,0)
- gradient.addColorStop(0,'#13e5a9');gradient.addColorStop(.36,'#18d9eb');gradient.addColorStop(.69,'#9259ed');gradient.addColorStop(1,'#f238cc')
- const bars:{x:number;min:number;max:number;time:number}[]=[]
- for(let x=0;x<cols;x++){
-  const a=Math.floor(x*buffer.length/cols),b=Math.min(buffer.length,Math.floor((x+1)*buffer.length/cols));let min=1,max=-1;const stride=Math.max(1,Math.floor((b-a)/24))
-  for(let i=a;i<b;i+=stride){let v=0;for(const ch of channels)v+=ch[i]||0;v/=channels.length;if(v<min)min=v;if(v>max)max=v}
-  bars.push({x:x/Math.max(1,cols-1)*rect.width,min,max,time:x/Math.max(1,cols-1)*buffer.duration})
+ gradient.addColorStop(0,'#13e5a9');gradient.addColorStop(.34,'#18d9eb');gradient.addColorStop(.67,'#9259ed');gradient.addColorStop(1,'#f238cc')
+ const px=(time:number)=>(time-viewStart)/span*rect.width
+ const paint=(a:number,b:number,faded:boolean)=>{
+  a=Math.max(viewStart,a);b=Math.min(viewEnd,b);if(b<=a)return
+  const min=Math.max(0,Math.floor((a-viewStart)/span*(cols-1))),max=Math.min(cols-1,Math.ceil((b-viewStart)/span*(cols-1)))
+  const points=[a,...Array.from({length:max-min+1},(_,i)=>viewStart+(i+min)/(cols-1)*span).filter(t=>t>a&&t<b),b]
+  const edge=(t:number,side:'min'|'max')=>center+peaks[Math.max(0,Math.min(cols-1,Math.round((t-viewStart)/span*(cols-1))))][side]*amp*(faded?fadeEnvelope(t,trimStart,trimEnd,fadeIn,fadeOut):1)
+  ctx.beginPath();ctx.moveTo(px(points[0]),edge(points[0],'max'))
+  points.slice(1).forEach(t=>ctx.lineTo(px(t),edge(t,'max')))
+  points.slice().reverse().forEach(t=>ctx.lineTo(px(t),edge(t,'min')))
+  ctx.closePath();ctx.fillStyle=faded?gradient:'rgba(114,132,169,.30)';ctx.fill()
  }
- // The original remains untouched; outside the selection it is faint, INSIDE it
- // only the actual faded amplitude is drawn (no ghost source or CSS wedge).
- ctx.lineWidth=1.1;ctx.strokeStyle='#9db5cc';ctx.globalAlpha=.18;ctx.beginPath()
- for(const bar of bars){if(bar.time>=trimStart&&bar.time<=trimEnd)continue;ctx.moveTo(bar.x,center+bar.min*amp);ctx.lineTo(bar.x,center+bar.max*amp)}
- ctx.stroke()
- ctx.strokeStyle=gradient;ctx.lineWidth=1.55;ctx.globalAlpha=.98;ctx.beginPath()
- for(const bar of bars){
-  if(bar.time<trimStart||bar.time>trimEnd)continue
-  const inward=fadeIn>.01?Math.min(1,Math.max(0,(bar.time-trimStart)/fadeIn)):1
-  const outward=fadeOut>.01?Math.min(1,Math.max(0,(trimEnd-bar.time)/fadeOut)):1
-  // Linear amplitude matches audioEngine.applyFade, including the start/end zeros.
-  const taper=Math.min(inward,outward)
-  ctx.moveTo(bar.x,center+bar.min*amp*taper);ctx.lineTo(bar.x,center+bar.max*amp*taper)
- }
- ctx.stroke();ctx.globalAlpha=1
- ctx.strokeStyle='rgba(33,58,86,.10)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,center+.5);ctx.lineTo(rect.width,center+.5);ctx.stroke()
+ ctx.strokeStyle='rgba(33,58,86,.16)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,center+.5);ctx.lineTo(rect.width,center+.5);ctx.stroke()
+ paint(viewStart,trimStart,false);paint(trimEnd,viewEnd,false);paint(trimStart,trimEnd,true)
+}
+
+/** Short fades are only a few pixels wide in a full-length song; these views magnify the actual changed region. */
+function FadeDetail({buffer,start,end,fadeIn,fadeOut,side}:{buffer:AudioBuffer;start:number;end:number;fadeIn:number;fadeOut:number;side:'in'|'out'}){
+ const ref=useRef<HTMLCanvasElement>(null),len=side==='in'?fadeIn:fadeOut
+ useEffect(()=>{
+  const canvas=ref.current;if(!canvas||!len)return
+  const span=Math.min(end-start,len*1.25)
+  const render=()=>drawWave(canvas,buffer,start,end,fadeIn,fadeOut,side==='in'?start:end-span,side==='in'?start+span:end)
+  render();const observer=new ResizeObserver(render);observer.observe(canvas);return()=>observer.disconnect()
+ },[buffer,start,end,fadeIn,fadeOut,side,len])
+ return <div className="ax108-fade-detail"><span>Fade {side} <b>{len.toFixed(2)} s</b></span><canvas ref={ref} aria-hidden="true"/></div>
 }
 
 /** Custom A/B transport with accurate play time, seeking, mute and rate controls. */
@@ -123,7 +163,7 @@ function AudioCompareTransport({audioRef,src,onStart,kind,sourceDuration=0}:{aud
  return <div className={`ax69-transport ax69-transport-${kind}`}>
   <audio ref={audioRef} preload="metadata" src={src} onPlay={()=>{setPlaying(true);setPlayError(false);onStart()}} onPause={()=>setPlaying(false)} onEnded={()=>{setPlaying(false);const audio=audioRef.current;if(audio)setPosition(audio.duration)}} onTimeUpdate={e=>setPosition(e.currentTarget.currentTime)} onSeeking={e=>setPosition(e.currentTarget.currentTime)} onSeeked={e=>setPosition(e.currentTarget.currentTime)} onLoadedMetadata={e=>setLength(Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:0)} onDurationChange={e=>setLength(Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:0)} onError={()=>setPlayError(true)} aria-label={`${kind==='original'?'Original':'Processed'} audio`} />
   <div className="ax69-transport-main">
-   <button type="button" className="ax69-play" onClick={toggle} aria-label={`${playing?'Pause':'Play'} ${kind} audio`}>{playing?'❚❚':'▶'}</button>
+   <button type="button" className="ax69-play" onClick={toggle} aria-label={`${playing?'Pause':'Play'} ${kind} audio`}><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">{playing?<path d="M8 5h3v14H8zm5 0h3v14h-3z"/>:<path d="m9 5 11 7-11 7z"/>}</svg></button>
    <div className="ax69-transport-meter"><input type="range" min="0" max={Math.max(.01,effectiveLength)} step=".01" value={Math.min(position,Math.max(.01,effectiveLength))} onChange={e=>seek(Number(e.target.value))} disabled={!effectiveLength} aria-label={`Seek ${kind} audio`} style={{'--ax69-progress':`${pct}%`} as CSSProperties}/><div className="ax69-transport-time"><span>{formatTime(position)}</span><span>{formatTime(effectiveLength)}</span></div></div>
    <button type="button" className={`ax69-mute ${muted?'is-muted':''}`} onClick={()=>{const next=!muted;setMuted(next);if(audioRef.current)audioRef.current.muted=next}} aria-label={`${muted?'Unmute':'Mute'} ${kind} audio`}>{muted?'◌':'♪'}</button>
    <AudixoSelect className="ax70-speed-select" ariaLabel={`${kind} playback speed`} value={String(rate)} options={[{value:'0.75',label:'0.75×'},{value:'1',label:'1×'},{value:'1.25',label:'1.25×'},{value:'1.5',label:'1.5×'}]} onChange={v=>{const next=Number(v);setRate(next);if(audioRef.current)audioRef.current.playbackRate=next}}/>
@@ -141,6 +181,7 @@ export default function QuickAudioWorkbench({mode,title,eyebrow,description,tagl
   const autoRequestRef=useRef(''),latestRenderKeyRef=useRef('');const [previewUrl,setPreviewUrl]=useState('');const [sourceUrl,setSourceUrl]=useState('');const [previewDirty,setPreviewDirty]=useState(false);const [controlsCollapsed,setControlsCollapsed]=useState(false);const [isFullscreen,setIsFullscreen]=useState(false);const [isPseudoFullscreen,setIsPseudoFullscreen]=useState(false)
   const [longFile,setLongFile]=useState<File|null>(null);const [longDuration,setLongDuration]=useState(0)
   const guide=modeGuide[mode]
+  const manualPreview=duration>90
 
   // Revoke URLs independently: replacing the preview must NOT invalidate original audio.
   useEffect(()=>()=>{if(previewUrl)URL.revokeObjectURL(previewUrl)},[previewUrl])
@@ -159,10 +200,16 @@ export default function QuickAudioWorkbench({mode,title,eyebrow,description,tagl
   const resetFx=()=>{setEchoEnabled(true);setPitchEnabled(true);setGainDb(0);setSpeed(1);setFadeIn(0);setFadeOut(0);setDelayMs(mode==='slowed'?140:defaults.delayMs);setDelayWet(mode==='slowed'?.04:defaults.delayWet);setFeedback(mode==='slowed'?.12:defaults.feedback);setReverb(defaults.reverb);setPitch(0);setPreservePitch(mode==='slowed');setMotionMode('8d');setMotionDepth(defaults.motionDepth);setMotionHz(defaults.motionHz);setPan(defaults.pan);setMessage('Settings reset to a clean edit.')}
   const toggleFullscreen=async()=>{if(isPseudoFullscreen){setIsPseudoFullscreen(false);return}try{if(document.fullscreenElement){await document.exitFullscreen();return}const el=workbenchRef.current;if(el?.requestFullscreen){try{await el.requestFullscreen();return}catch(error){console.warn('Native fullscreen unavailable, using in-page maximize.',error)}}setIsPseudoFullscreen(true)}catch{setIsPseudoFullscreen(true)}}
 
-  const loadFile=async(file?:File)=>{if(!file)return;setBusy('Reading audio…');setMessage('');try{const seconds=await localMetadata(file).catch(()=>0);if(seconds>600||file.size>70*1024*1024){if(!seconds)throw new Error('Your browser could not read the full duration. Try an MP3 or WAV source.');if(mode==='trim'){setLongFile(file);setLongDuration(seconds);return}throw new Error('Use a recording under 10 minutes for browser effects, or trim it in the Full Editor first.')}const buffer=await decodeAudio(await file.arrayBuffer());bufferRef.current=buffer;setFileName(file.name);setDuration(buffer.duration);setTrimStart(0);setTrimEnd(buffer.duration);resetFx();setSourceUrl(URL.createObjectURL(file));setPreviewUrl('');setPreviewDirty(true);setMessage('Audio loaded. Your processed preview prepares automatically.')}catch(error){console.error(error);setMessage(error instanceof Error?error.message:'This file could not be decoded in the current browser.')}finally{setBusy('')}}
+  const loadFile=async(file?:File)=>{if(!file)return;setBusy('Reading audio…');setMessage('');try{const seconds=await localMetadata(file).catch(()=>0);if(seconds>600||file.size>70*1024*1024){if(!seconds)throw new Error('Your browser could not read the full duration. Try an MP3 or WAV source.');if(mode==='trim'){setLongFile(file);setLongDuration(seconds);return}throw new Error('Use a recording under 10 minutes for browser effects, or trim it in the Full Editor first.')}const buffer=await decodeAudio(await file.arrayBuffer());bufferRef.current=buffer;setFileName(file.name);setDuration(buffer.duration);setTrimStart(0);setTrimEnd(buffer.duration);resetFx();setSourceUrl(URL.createObjectURL(file));setPreviewUrl('');setPreviewDirty(true);setMessage(buffer.duration>90?'Audio loaded. Use Preview Edit when you are ready to render.':'Audio loaded. Your processed preview prepares automatically.')}catch(error){console.error(error);setMessage(error instanceof Error?error.message:'This file could not be decoded in the current browser.')}finally{setBusy('')}}
 
-  const setHandleFromX=(kind:'start'|'end',clientX:number)=>{const host=waveRef.current;if(!host||!duration)return;const r=host.getBoundingClientRect();const t=Math.max(0,Math.min(duration,((clientX-r.left)/r.width)*duration));if(kind==='start')setTrimStart(Math.min(t,trimEnd-.02));else setTrimEnd(Math.max(t,trimStart+.02))}
-  const startHandle=(kind:'start'|'end',e:ReactPointerEvent)=>{e.preventDefault();e.stopPropagation();const move=(ev:PointerEvent)=>setHandleFromX(kind,ev.clientX);const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up)};window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true})}
+  const setTrim=(kind:'start'|'end',t:number)=>{const gap=Math.min(.02,duration);if(kind==='start')setTrimStart(Math.max(0,Math.min(t,trimEnd-gap)));else setTrimEnd(Math.min(duration,Math.max(t,trimStart+gap)))}
+  const setHandleFromX=(kind:'start'|'end',clientX:number)=>{const host=waveRef.current;if(!host||!duration)return;const r=host.getBoundingClientRect();const t=Math.max(0,Math.min(duration,((clientX-r.left)/r.width)*duration));setTrim(kind,t)}
+  const nudgeHandle=(kind:'start'|'end',e:React.KeyboardEvent)=>{
+   if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return
+   e.preventDefault();const current=kind==='start'?trimStart:trimEnd
+   setTrim(kind,e.key==='Home'?0:e.key==='End'?duration:current+(e.key==='ArrowRight'?1:-1)*(e.shiftKey?1:.1))
+  }
+  const startHandle=(kind:'start'|'end',e:ReactPointerEvent)=>{e.preventDefault();e.stopPropagation();const move=(ev:PointerEvent)=>setHandleFromX(kind,ev.clientX);const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up)};window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true});window.addEventListener('pointercancel',up,{once:true})}
 
   const makeProject=()=>{const raw=bufferRef.current;if(!raw)throw new Error('No audio loaded');const project=createProject(fileName.replace(/\.[^/.]+$/,'')||'Audixo Quick Edit');const track=createTrack('Audio',0);const clip=createClip({bufferId:'quick-buffer',fileName,start:0,offset:trimStart,duration:selectedDuration});const fx:ClipFx={...defaultClipFx,gainDb,fadeIn:Math.min(fadeIn,selectedDuration/2),fadeOut:Math.min(fadeOut,selectedDuration/2)}
     if(mode==='trim')fx.speed=speed
@@ -178,10 +225,10 @@ export default function QuickAudioWorkbench({mode,title,eyebrow,description,tagl
 
   const preview=async()=>{if(!bufferRef.current)return;const expected=previewKey;setBusy('Preparing processed audio…');try{const {buffer}=await render();const url=URL.createObjectURL(encodeWav(buffer));if(latestRenderKeyRef.current===expected){setPreviewUrl(url);setPreviewDirty(false);setMessage('Your processed audio is ready. Play either version to compare.')}else URL.revokeObjectURL(url)}catch(error){console.error(error);setMessage('Automatic preview unavailable. Choose Try preview to retry.')}finally{setBusy('')}}
   useEffect(()=>{
-   if(!sourceUrl||!previewDirty||!!busy||!bufferRef.current||autoRequestRef.current===previewKey)return
-   const timer=window.setTimeout(()=>{autoRequestRef.current=previewKey;void preview()},950)
+   if(manualPreview||!sourceUrl||!previewDirty||!!busy||!bufferRef.current||autoRequestRef.current===previewKey)return
+   const timer=window.setTimeout(()=>{autoRequestRef.current=previewKey;void preview()},1100)
    return()=>window.clearTimeout(timer)
-  },[sourceUrl,previewDirty,busy,previewKey])
+  },[sourceUrl,previewDirty,busy,previewKey,manualPreview])
 
   const exportAudio=async()=>{if(!bufferRef.current)return;setBusy('Preparing download…');try{const {buffer}=await render();const blob=format==='mp3'?await encodeMp3(buffer,kbps):encodeWav(buffer);const base=safeFileName(fileName.replace(/\.[^/.]+$/,'')||'audiox-audio');downloadBlob(blob,`${base}-${mode}.${format}`);if(saveLibrary)await saveMixToLibrary({name:`${base} · ${title}`,blob,format,kbps,duration:buffer.duration});emitAudixoSuccess();setMessage(`${format.toUpperCase()} downloaded${saveLibrary?' and saved to your local Library':''}.`)}catch(error){console.error(error);setMessage('Export failed in this browser. Try MP3/WAV source audio or another current browser.')}finally{setBusy('')}}
 
@@ -228,10 +275,10 @@ export default function QuickAudioWorkbench({mode,title,eyebrow,description,tagl
 
   const applied=useMemo<AppliedEdit[]>(()=>{
     const items:AppliedEdit[]=[]
-    if(duration>0&&(trimStart>.001||trimEnd<duration-.001))items.push({id:'trim-range',label:`Trim ${formatTime(trimStart,true)} → ${formatTime(trimEnd,true)}`,remove:()=>{setTrimStart(0);setTrimEnd(duration)}})
+    if(duration>0&&(trimStart>.001||trimEnd<duration-.001))items.push({id:'trim-range',label:`Trim · ${formatEditTime(trimStart)} → ${formatEditTime(trimEnd)}`,remove:()=>{setTrimStart(0);setTrimEnd(duration)}})
     if(Math.abs(gainDb)>.01)items.push({id:'output-gain',label:`Output ${gainDb>0?'+':''}${gainDb.toFixed(1)} dB`,remove:()=>setGainDb(0)})
-    if(fadeIn>.01)items.push({id:'fade-in',label:`Fade in · ${fadeIn.toFixed(2)}s`,remove:()=>setFadeIn(0)})
-    if(fadeOut>.01)items.push({id:'fade-out',label:`Fade out · ${fadeOut.toFixed(2)}s`,remove:()=>setFadeOut(0)})
+    if(fadeIn>.01)items.push({id:'fade-in',label:`Fade in · ${fadeIn.toFixed(2)} s`,remove:()=>setFadeIn(0)})
+    if(fadeOut>.01)items.push({id:'fade-out',label:`Fade out · ${fadeOut.toFixed(2)} s`,remove:()=>setFadeOut(0)})
     if(mode==='echo'){
       if(!echoEnabled)items.push({id:'echo-bypass',label:'Echo bypassed',remove:()=>setEchoEnabled(true)})
       if(echoEnabled&&Math.abs(delayMs-defaults.delayMs)>1)items.push({id:'delay-time',label:`Delay · ${Math.round(delayMs)} ms`,remove:()=>setDelayMs(defaults.delayMs)})
@@ -287,49 +334,63 @@ export default function QuickAudioWorkbench({mode,title,eyebrow,description,tagl
       </button>:<>
         <div className="v13-progress-strip ax27-progress-strip"><span className="done">✓ Audio ready</span><span className={!controlsCollapsed?'active':''}>Adjust {title}</span><span className={previewUrl&&!previewDirty?'done':''}>Preview</span><span>Download</span></div>
         <div className={`ax27-quick-grid ${controlsCollapsed?'single':''}`}>
-          <section className="v13-wave-card ax27-timeline-card">
-            <header className="ax27-timeline-head"><div><small>YOUR TIMELINE</small><strong>{fileName}</strong></div><div><span>ACTIVE RANGE</span><b>{formatTime(trimStart,true)} → {formatTime(trimEnd,true)}</b></div></header>
+          <div className="ax108-media-column"><section className="v13-wave-card ax27-timeline-card">
+            <header className="ax27-timeline-head"><div><small>YOUR TIMELINE</small><strong>{fileName}</strong></div><div><span>ACTIVE RANGE</span><b>{formatEditTime(trimStart)} → {formatEditTime(trimEnd)}</b></div></header>
             <div className="ax27-ruler">{ruler.map(v=><span key={v}>{formatTime(duration*v)}</span>)}</div>
-            <div className="v13-wave ax27-wave" ref={waveRef} onPointerDown={e=>{if((e.target as HTMLElement).closest('button'))return;const r=e.currentTarget.getBoundingClientRect();const t=Math.max(0,Math.min(duration,((e.clientX-r.left)/r.width)*duration));const d1=Math.abs(t-trimStart),d2=Math.abs(t-trimEnd);if(d1<d2)setTrimStart(Math.min(t,trimEnd-.02));else setTrimEnd(Math.max(t,trimStart+.02))}}>
+            <div className="v13-wave ax27-wave" ref={waveRef} onPointerDown={e=>{if((e.target as HTMLElement).closest('button'))return;const r=e.currentTarget.getBoundingClientRect();const t=Math.max(0,Math.min(duration,((e.clientX-r.left)/r.width)*duration));const d1=Math.abs(t-trimStart),d2=Math.abs(t-trimEnd);setTrim(d1<d2?'start':'end',t)}}>
               <canvas ref={canvasRef}/><div className="ax27-wave-grid"/>
               <div className="v13-wave-dim left" style={{width:`${duration?trimStart/duration*100:0}%`}}/><div className="v13-wave-dim right" style={{width:`${duration?(duration-trimEnd)/duration*100:0}%`}}/>
-              <div className="v13-wave-selection" style={selectionStyle}><button className="start" aria-label="Trim start" onPointerDown={e=>startHandle('start',e)}/><button className="end" aria-label="Trim end" onPointerDown={e=>startHandle('end',e)}/><span className="v13-duration-chip">{formatTime(selectedDuration,true)}</span></div>
+              <div className="v13-wave-selection" style={selectionStyle}><button className="start" aria-label="Trim start" onPointerDown={e=>startHandle('start',e)} onKeyDown={e=>nudgeHandle('start',e)}/><button className="end" aria-label="Trim end" onPointerDown={e=>startHandle('end',e)} onKeyDown={e=>nudgeHandle('end',e)}/><span className="v13-duration-chip">{formatTime(selectedDuration,true)}</span></div>
             </div>
-            <div className="v13-time-fields ax27-time-fields"><label><span>START</span><input type="number" min="0" max={trimEnd-.02} step=".001" value={trimStart.toFixed(3)} onChange={e=>setTrimStart(Math.max(0,Math.min(Number(e.target.value)||0,trimEnd-.02)))}/></label><label><span>END</span><input type="number" min={trimStart+.02} max={duration} step=".001" value={trimEnd.toFixed(3)} onChange={e=>setTrimEnd(Math.min(duration,Math.max(Number(e.target.value)||duration,trimStart+.02)))}/></label><div><span>SELECTED</span><strong>{formatTime(selectedDuration,true)}</strong></div><button onClick={()=>{setTrimStart(0);setTrimEnd(duration)}}>Use full audio</button></div>
-            <div className="ax99-applied-edits" aria-label="Applied edits">
-              <header><strong>APPLIED EDITS</strong><small>{applied.length} active</small></header>
-              {applied.length?<div className="ax99-edit-chip-list">{applied.map(item=><span className="ax99-edit-chip" key={item.id}><b>{item.label}</b><button type="button" title={`Remove ${item.label}`} aria-label={`Remove ${item.label}`} onClick={item.remove}>×</button></span>)}</div>:<p>No additional edits yet. Changes you make will appear here.</p>}
+            <div className="v13-time-fields ax27-time-fields ax108-time-fields">
+              <TimeField label="Start" value={trimStart} onChange={v=>setTrim('start',v)}/>
+              <TimeField label="End" value={trimEnd} onChange={v=>setTrim('end',v)}/>
+              <div><span>Selected</span><strong>{formatEditTime(selectedDuration)}</strong></div>
+              <button type="button" onClick={()=>{setTrimStart(0);setTrimEnd(duration)}}>Use full audio</button>
             </div>
-            <div className="ax68-timeline-footnote">A clear original waveform with visibly tapered fades.</div>
+            {(fadeIn>0||fadeOut>0)&&bufferRef.current&&<section className="ax108-fade-details" aria-label="Magnified fade regions"><small>EDGE DETAIL · ZOOMED</small><div>
+              {fadeIn>0&&<FadeDetail buffer={bufferRef.current} start={trimStart} end={trimEnd} fadeIn={fadeIn} fadeOut={fadeOut} side="in"/>}
+              {fadeOut>0&&<FadeDetail buffer={bufferRef.current} start={trimStart} end={trimEnd} fadeIn={fadeIn} fadeOut={fadeOut} side="out"/>}
+            </div></section>}
 
           </section>
 
-          {!controlsCollapsed&&<aside className="v13-controls-card ax27-control-dock">
-            <div className="v13-controls-head ax27-controls-head"><div><small>DEDICATED SETTINGS</small><strong>{title}</strong><p>{guide.tip}</p></div><button onClick={resetFx}>Reset</button></div>
-            <div className="v13-preset-row ax27-preset-row">{presets.map(p=><button key={p.name} onClick={()=>{p.apply();if(mode==='echo')setEchoEnabled(true);if(mode==='pitch')setPitchEnabled(true);emitAudixoInteraction();setMessage(`${p.name} preset applied. Your preview updates automatically.`)}}><strong>{p.name}</strong><small>{p.note}</small></button>)}</div>
-            {mode==='trim'&&<div className="ax100-fade-control-group"><div className="ax100-fade-switches"><SettingToggle label="Fade in" help="Smooth beginning" value={fadeIn>.01} onChange={enabled=>setFadeIn(enabled?Math.min(.8,selectedDuration/4):0)}/><SettingToggle label="Fade out" help="Smooth ending" value={fadeOut>.01} onChange={enabled=>setFadeOut(enabled?Math.min(.8,selectedDuration/4):0)} tone="pink"/></div><div className="v13-slider-grid ax97-slider-group ax100-slider-stack"><Slider label="Fade in" help="Shape the opening waveform" value={fadeIn} min={0} max={fadeLimit} step={.05} display={`${fadeIn.toFixed(2)} s`} active={fadeIn>.01} onChange={setFadeIn}/><Slider label="Fade out" help="Shape the ending waveform" value={fadeOut} min={0} max={fadeLimit} step={.05} display={`${fadeOut.toFixed(2)} s`} active={fadeOut>.01} onChange={setFadeOut}/></div></div>}
-            {mode==='echo'&&<><SettingToggle label="Echo processing" help="Enable or bypass the entire echo chain." value={echoEnabled} onChange={setEchoEnabled}/><div className={`v13-slider-grid ax100-slider-stack ${!echoEnabled?'ax71-controls-bypassed':''}`}><Slider label="Delay time" help="Space between repeats" value={delayMs} min={40} max={900} step={5} display={`${Math.round(delayMs)} ms`} active onChange={setDelayMs}/><Slider label="Echo amount" help="How much repeat you hear" value={delayWet} min={0} max={.6} step={.01} display={`${Math.round(delayWet*100)}%`} active={delayWet>.01} onChange={setDelayWet}/><Slider label="Feedback" help="How long repeats continue" value={feedback} min={0} max={.7} step={.01} display={`${Math.round(feedback*100)}%`} active={feedback>.01} onChange={setFeedback}/><Slider label="Output volume" help="Final loudness" value={gainDb} min={-18} max={6} step={.5} display={`${gainDb>0?'+':''}${gainDb.toFixed(1)} dB`} active={Math.abs(gainDb)>.01} onChange={setGainDb}/></div></>}
-            {mode==='slowed'&&<><SettingToggle label="Pitch Lock" help={preservePitch?"Preserve the voice pitch while slowing.":"Use tape-style pitch movement."} value={preservePitch} onChange={setPreservePitch}/><div className="ax100-fade-switches"><SettingToggle label="Fade in" help="Smooth beginning" value={fadeIn>.01} onChange={enabled=>setFadeIn(enabled?Math.min(.8,selectedDuration/4):0)}/><SettingToggle label="Fade out" help="Smooth ending" value={fadeOut>.01} onChange={enabled=>setFadeOut(enabled?Math.min(.8,selectedDuration/4):0)} tone="pink"/></div><div className="v13-slider-grid ax97-slider-group ax100-slider-stack"><Slider label="Slow speed" help="Lower number = slower" value={speed} min={.5} max={1} step={.01} display={`${speed.toFixed(2)}×`} active={Math.abs(speed-1)>.01} onChange={setSpeed}/><Slider label="Reverb" help="Room / space amount" value={reverb} min={0} max={.7} step={.01} display={`${Math.round(reverb*100)}%`} active={reverb>.01} onChange={setReverb}/><Slider label="Echo amount" help="Repeat mixed into slowed audio" value={delayWet} min={0} max={.45} step={.01} display={`${Math.round(delayWet*100)}%`} active={delayWet>.045} onChange={setDelayWet}/><Slider label="Echo delay" help="Time between repeats" value={delayMs} min={60} max={600} step={5} display={`${Math.round(delayMs)} ms`} active={delayWet>.045} onChange={setDelayMs}/><Slider label="Fade in" help="Smooth the beginning" value={fadeIn} min={0} max={fadeLimit} step={.05} display={`${fadeIn.toFixed(2)} s`} active={fadeIn>.01} onChange={setFadeIn}/><Slider label="Fade out" help="Smooth the ending" value={fadeOut} min={0} max={fadeLimit} step={.05} display={`${fadeOut.toFixed(2)} s`} active={fadeOut>.01} onChange={setFadeOut}/></div></>}
-            {mode==='pitch'&&<><SettingToggle label="Pitch processing" help="Bypass pitch without losing your chosen semitone value." value={pitchEnabled} onChange={setPitchEnabled}/><div className={`v13-slider-grid ax100-slider-stack ${!pitchEnabled?'ax71-controls-bypassed':''}`}><Slider label="Pitch" help="Deep ↔ bright" value={pitch} min={-12} max={12} step={1} display={`${pitch>0?'+':''}${pitch} st`} active={pitch!==0} onChange={setPitch}/><Slider label="Output volume" help="Final loudness" value={gainDb} min={-18} max={6} step={.5} display={`${gainDb>0?'+':''}${gainDb.toFixed(1)} dB`} active={Math.abs(gainDb)>.01} onChange={setGainDb}/></div></>}
-            {mode==='spatial'&&<><div className="ax100-mode-control"><div className="ax100-mode-heading"><strong>Stereo motion</strong><small>8D / 16D movement</small></div><SegmentedControl label="Spatial motion mode" value={motionMode} options={[{value:'off',label:'Off'},{value:'8d',label:'8D'},{value:'16d',label:'16D'}]} onChange={next=>setMotionMode(next as 'off'|'8d'|'16d')} tone="violet"/></div><div className={`v13-slider-grid ax97-slider-group ax100-slider-stack ${motionMode==='off'?'is-bypassed':''}`}><Slider label="Motion depth" help="How far left/right" value={motionDepth} min={0} max={.98} step={.01} display={`${Math.round(motionDepth*100)}%`} active={motionDepth>.01&&motionMode!=='off'} onChange={setMotionDepth}/><Slider label="Orbit speed" help="How quickly sound moves" value={motionHz} min={.03} max={.8} step={.01} display={`${motionHz.toFixed(2)} Hz`} active={motionMode!=='off'} onChange={setMotionHz}/><Slider label="Pan" help="Position the stereo image" value={pan} min={-1} max={1} step={.01} display={Math.abs(pan)<.01?'Center':pan<0?`${Math.round(Math.abs(pan)*100)}% L`:`${Math.round(pan*100)}% R`} active={Math.abs(pan)>.01} onChange={setPan}/></div></>}
-            {mode!=='trim'&&mode!=='slowed'&&<div className="ax100-fade-control-group"><div className="ax100-fade-switches"><SettingToggle label="Fade in" help="Shape the opening waveform" value={fadeIn>.01} onChange={enabled=>setFadeIn(enabled?Math.min(.8,selectedDuration/4):0)}/><SettingToggle label="Fade out" help="Shape the ending waveform" value={fadeOut>.01} onChange={enabled=>setFadeOut(enabled?Math.min(.8,selectedDuration/4):0)} tone="pink"/></div><div className="v13-slider-grid ax95-global-fades ax100-slider-stack"><Slider label="Fade in" help="Shape the opening waveform" value={fadeIn} min={0} max={fadeLimit} step={.05} display={fadeIn.toFixed(2)+' s'} active={fadeIn>.01} onChange={setFadeIn}/><Slider label="Fade out" help="Shape the ending waveform" value={fadeOut} min={0} max={fadeLimit} step={.05} display={fadeOut.toFixed(2)+' s'} active={fadeOut>.01} onChange={setFadeOut}/></div></div>}
-
-          </aside>}
-        </div>
-        <section className={`ax68-compare-stage ax95-compare-stage ax97-compare-stage ax98-compare-stage ${previewUrl&&previewDirty?'is-stale':''}`} aria-label="Compare original and processed audio">
-          <header className="ax68-compare-heading"><div><small>LISTEN & COMPARE</small><strong>Hear the difference.</strong></div><span>{previewUrl&&!previewDirty?'Edited preview ready':'Original audio available'}</span></header>
-          <div className="ax68-compare-grid ax97-compare-grid">
+        <section className={`ax68-compare-stage ax108-compare-stage ${previewUrl&&previewDirty?'is-stale':''}`} aria-label="Compare original and processed audio">
+          <header className="ax68-compare-heading"><div><small>LISTEN & COMPARE</small><strong>Original vs. edited</strong></div><span>{previewUrl&&!previewDirty?'Edited preview ready':'Original audio available'}</span></header>
+          <div className="ax68-compare-grid">
             <article className="ax68-compare-audio ax68-compare-original"><div className="ax68-player-title"><span className="ax68-player-icon">♫</span><div><small>01 / SOURCE</small><strong>Original audio</strong></div><b>UNCHANGED</b></div>
               <AudioCompareTransport audioRef={originalPlayerRef} src={sourceUrl} kind="original" sourceDuration={duration} onStart={()=>editedPlayerRef.current?.pause()}/>
               <p>The untouched original track.</p>
             </article>
-            <div className="ax68-versus" aria-hidden="true"><span>VS</span></div>
             <article className="ax68-compare-audio ax68-compare-edited"><div className="ax68-player-title"><span className="ax68-player-icon">✦</span><div><small>02 / PROCESSED</small><strong>Edited preview</strong></div><b>{previewUrl&&!previewDirty?'READY':previewUrl&&previewDirty?'CHANGED':'PENDING'}</b></div>
               {previewUrl&&!previewDirty?<AudioCompareTransport audioRef={editedPlayerRef} src={previewUrl} kind="edited" onStart={()=>originalPlayerRef.current?.pause()}/>:
-               <div className="ax96-preview-pending" role="status"><i className="ax96-preview-spinner" aria-hidden="true"/><span>{busy?'Processing your edit…':previewDirty?'Preparing your new sound…':'The preview is being prepared.'}</span><button type="button" disabled={Boolean(busy)} onClick={()=>void preview()}>Try preview <span aria-hidden="true">↗</span></button></div>}
-              <p>{previewUrl&&!previewDirty?'Play your processed sound.':'Your processed preview updates automatically after every adjustment.'}</p>
+               <div className="ax96-preview-pending" role="status"><i className="ax96-preview-spinner" aria-hidden="true"/><span>{busy?'Processing your edit…':manualPreview?'Ready when you are. Render the edited preview on demand.':previewDirty?'Preparing your new sound…':'The preview is being prepared.'}</span><button type="button" disabled={Boolean(busy)} onClick={()=>void preview()}>Try preview <span aria-hidden="true">↗</span></button></div>}
+              <p>{previewUrl&&!previewDirty?'Play your processed sound.':manualPreview?'Long audio only renders a new preview when you ask.':'Your processed preview updates automatically after every adjustment.'}</p>
             </article>
           </div>
+        </section>
+          </div>
+          {!controlsCollapsed&&<aside className="v13-controls-card ax27-control-dock">
+            <div className="v13-controls-head ax27-controls-head"><div><small>DEDICATED SETTINGS</small><strong>{title}</strong><p>{guide.tip}</p></div><button onClick={resetFx}>Reset</button></div>
+            <div className="v13-preset-row ax27-preset-row">{presets.map(p=><button key={p.name} onClick={()=>{p.apply();if(mode==='echo')setEchoEnabled(true);if(mode==='pitch')setPitchEnabled(true);emitAudixoInteraction();setMessage(`${p.name} preset applied. ${manualPreview?'Use Preview Edit when ready.':'Your preview updates automatically.'}`)}}><strong>{p.name}</strong><small>{p.note}</small></button>)}</div>
+            {mode==='echo'&&<><SettingToggle label="Echo processing" help="Enable or bypass the entire echo chain." value={echoEnabled} onChange={setEchoEnabled}/><div className={`v13-slider-grid ax100-slider-stack ${!echoEnabled?'ax71-controls-bypassed':''}`}><Slider label="Delay time" help="Space between repeats" value={delayMs} min={40} max={900} step={5} display={`${Math.round(delayMs)} ms`} active onChange={setDelayMs}/><Slider label="Echo amount" help="How much repeat you hear" value={delayWet} min={0} max={.6} step={.01} display={`${Math.round(delayWet*100)}%`} active={delayWet>.01} onChange={setDelayWet}/><Slider label="Feedback" help="How long repeats continue" value={feedback} min={0} max={.7} step={.01} display={`${Math.round(feedback*100)}%`} active={feedback>.01} onChange={setFeedback}/><Slider label="Output volume" help="Final loudness" value={gainDb} min={-18} max={6} step={.5} display={`${gainDb>0?'+':''}${gainDb.toFixed(1)} dB`} active={Math.abs(gainDb)>.01} onChange={setGainDb}/></div></>}
+            {mode==='slowed'&&<><SettingToggle label="Pitch Lock" help={preservePitch?"Preserve the voice pitch while slowing.":"Use tape-style pitch movement."} value={preservePitch} onChange={setPreservePitch}/><div className="v13-slider-grid ax97-slider-group ax100-slider-stack"><Slider label="Slow speed" help="Lower number = slower" value={speed} min={.5} max={1} step={.01} display={`${speed.toFixed(2)}×`} active={Math.abs(speed-1)>.01} onChange={setSpeed}/><Slider label="Reverb" help="Room / space amount" value={reverb} min={0} max={.7} step={.01} display={`${Math.round(reverb*100)}%`} active={reverb>.01} onChange={setReverb}/><Slider label="Echo amount" help="Repeat mixed into slowed audio" value={delayWet} min={0} max={.45} step={.01} display={`${Math.round(delayWet*100)}%`} active={delayWet>.045} onChange={setDelayWet}/><Slider label="Echo delay" help="Time between repeats" value={delayMs} min={60} max={600} step={5} display={`${Math.round(delayMs)} ms`} active={delayWet>.045} onChange={setDelayMs}/></div></>}
+            {mode==='pitch'&&<><SettingToggle label="Pitch processing" help="Bypass pitch without losing your chosen semitone value." value={pitchEnabled} onChange={setPitchEnabled}/><div className={`v13-slider-grid ax100-slider-stack ${!pitchEnabled?'ax71-controls-bypassed':''}`}><Slider label="Pitch" help="Deep ↔ bright" value={pitch} min={-12} max={12} step={1} display={`${pitch>0?'+':''}${pitch} st`} active={pitch!==0} onChange={setPitch}/><Slider label="Output volume" help="Final loudness" value={gainDb} min={-18} max={6} step={.5} display={`${gainDb>0?'+':''}${gainDb.toFixed(1)} dB`} active={Math.abs(gainDb)>.01} onChange={setGainDb}/></div></>}
+            {mode==='spatial'&&<><div className="ax100-mode-control"><div className="ax100-mode-heading"><strong>Stereo motion</strong><small>8D / 16D movement</small></div><SegmentedControl label="Spatial motion mode" value={motionMode} options={[{value:'off',label:'Off'},{value:'8d',label:'8D'},{value:'16d',label:'16D'}]} onChange={next=>setMotionMode(next as 'off'|'8d'|'16d')} tone="violet"/></div><div className={`v13-slider-grid ax97-slider-group ax100-slider-stack ${motionMode==='off'?'is-bypassed':''}`}><Slider label="Motion depth" help="How far left/right" value={motionDepth} min={0} max={.98} step={.01} display={`${Math.round(motionDepth*100)}%`} active={motionDepth>.01&&motionMode!=='off'} onChange={setMotionDepth}/><Slider label="Orbit speed" help="How quickly sound moves" value={motionHz} min={.03} max={.8} step={.01} display={`${motionHz.toFixed(2)} Hz`} active={motionMode!=='off'} onChange={setMotionHz}/><Slider label="Pan" help="Position the stereo image" value={pan} min={-1} max={1} step={.01} display={Math.abs(pan)<.01?'Center':pan<0?`${Math.round(Math.abs(pan)*100)}% L`:`${Math.round(pan*100)}% R`} active={Math.abs(pan)>.01} onChange={setPan}/></div></>}
+
+            <section className="ax108-fades" aria-label="Audio fades">
+              <div className="ax108-fade-heading">FADES</div>
+              {([{label:'Fade in',value:fadeIn,set:setFadeIn},{label:'Fade out',value:fadeOut,set:setFadeOut}]).map(({label,value,set})=>
+                <Slider key={label} label={label} value={value} min={0} max={fadeLimit} step={.05} display={value?value.toFixed(2)+' s':'Off'} active={value>0} disabled={value<=0} toggle={()=>set(value>0?0:Math.min(.8,selectedDuration/4))} onChange={set}/>)}
+            </section>
+          </aside>}
+        </div>
+        <section className="ax108-edit-rack" aria-label="Applied edits">
+          <header><div><span>YOUR EDIT STACK</span><h2>Applied edits <b>{applied.length}</b></h2></div><button type="button" disabled={!applied.length} onClick={()=>{applied.forEach(item=>item.remove());setMessage('Adjustments cleared. Default settings restored.')}}>Clear all edits</button></header>
+          {applied.length?<div className="ax108-edit-grid">{applied.map(item=>{
+            const [title,...rest]=item.label.split(' · ')
+            return <article className="ax108-edit-card" key={item.id}><i aria-hidden="true">✦</i><div><strong>{title}</strong><small>{rest.length?rest.join(' · '):'Active'}</small></div><button type="button" title={'Remove '+title} aria-label={'Remove '+title} onClick={item.remove}>×</button></article>
+          })}</div>:<p>No edits yet. Any changes you make will appear here.</p>}
         </section>
         <section className="ax27-export-dock"><div><label>FORMAT<AudixoSelect ariaLabel="Audio export format" value={format} options={[{value:'mp3',label:'MP3'},{value:'wav',label:'WAV'}]} onChange={v=>setFormat(v as 'mp3'|'wav')}/></label>{format==='mp3'&&<label>QUALITY<AudixoSelect ariaLabel="Audio bitrate" value={String(kbps)} options={[96,128,192,256,320].map(v=>({value:String(v),label:`${v} kbps`}))} onChange={v=>setKbps(Number(v))}/></label>}<label className="v13-check"><input type="checkbox" checked={saveLibrary} onChange={e=>setSaveLibrary(e.target.checked)}/><span>Save to Library</span></label></div><div><button className="button button-glass" disabled={Boolean(busy)} onClick={preview}>{previewDirty&&previewUrl?'Refresh Preview':'Preview Edit'}</button><button className="button button-primary" disabled={Boolean(busy)} onClick={exportAudio}>{busy||`Download ${format.toUpperCase()}`}</button></div></section>
 

@@ -11,3 +11,6 @@ cookies.txt
 # Never commit any browser-exported sessions, including renamed cookie dumps.
 *cookie*.txt
 *Cookie*.txt
+
+# Generated, SHA-verified speech model files; never store large weights in Git.
+/public/lyrics-models/whisper-base-64da572/

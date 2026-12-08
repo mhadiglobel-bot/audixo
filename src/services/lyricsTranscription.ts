@@ -1,9 +1,11 @@
 /** Only model/runtime assets are fetched; waveform samples never leave this browser. */
+export type LyricLanguage='hi'|'ur'|'pa'|'en'|'es'|'fr'|'ar'|'pt'
+export type TranscriptionInput={audio:Float32Array;language:LyricLanguage}
 export type RawWordCue={text:string;timestamp:[number|null,number|null]}
 export type TranscriptionProgress={phase:'loading'|'transcribing';detail:string;percent?:number}
 type WorkerReply=TranscriptionProgress|{phase:'done';words:RawWordCue[]}|{phase:'error';message:string}
 
-export function transcribeLyrics(audio:Float32Array,signal:AbortSignal,onProgress:(progress:TranscriptionProgress)=>void):Promise<RawWordCue[]>{
+export function transcribeLyrics(audio:Float32Array,language:LyricLanguage,signal:AbortSignal,onProgress:(progress:TranscriptionProgress)=>void):Promise<RawWordCue[]>{
  return new Promise((resolve,reject)=>{
   if(signal.aborted){reject(new DOMException('Cancelled','AbortError'));return}
   const worker=new Worker(new URL('./lyricsTranscription.worker.ts',import.meta.url),{type:'module'})
@@ -18,6 +20,6 @@ export function transcribeLyrics(audio:Float32Array,signal:AbortSignal,onProgres
    if(data.phase==='error'){settle(()=>reject(new Error(data.message)));return}
    onProgress(data)
   }
-  try{worker.postMessage(audio,[audio.buffer])}catch(error){settle(()=>reject(error))}
+  try{worker.postMessage({audio,language} satisfies TranscriptionInput,[audio.buffer])}catch(error){settle(()=>reject(error))}
  })
 }

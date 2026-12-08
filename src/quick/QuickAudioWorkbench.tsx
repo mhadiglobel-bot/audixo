@@ -1,5 +1,5 @@
 import {RotatingUploadLogo} from '../components/Logo'
-import {AudixoSelect} from '../components/QualityRail'
+import {AudixoSelect,SnapRail} from '../components/QualityRail'
 import {emitAudixoSuccess,emitAudixoInteraction} from '../components/SoundExperience'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -179,6 +179,7 @@ export default function QuickAudioWorkbench({mode,title,eyebrow,description,tagl
   const [gainDb,setGainDb]=useState(defaults.gainDb);const [speed,setSpeed]=useState(defaults.speed);const [fadeIn,setFadeIn]=useState(defaults.fadeIn);const [fadeOut,setFadeOut]=useState(defaults.fadeOut);const [fadesEnabled,setFadesEnabled]=useState(false)
   const [delayMs,setDelayMs]=useState(mode==='slowed'?140:defaults.delayMs);const [delayWet,setDelayWet]=useState(mode==='slowed'?.04:defaults.delayWet);const [feedback,setFeedback]=useState(mode==='slowed'?.12:defaults.feedback);const [reverb,setReverb]=useState(defaults.reverb);const [pitch,setPitch]=useState(defaults.pitch);const [preservePitch,setPreservePitch]=useState(mode==='slowed')
   const [echoEnabled,setEchoEnabled]=useState(true);const [pitchEnabled,setPitchEnabled]=useState(true);const [motionMode,setMotionMode]=useState<'off'|'8d'|'16d'>(defaults.motionMode);const [motionDepth,setMotionDepth]=useState(defaults.motionDepth);const [motionHz,setMotionHz]=useState(defaults.motionHz);const [pan,setPan]=useState(defaults.pan)
+  const editorBitrates=[96,128,192,256,320]
   const [format,setFormat]=useState<'mp3'|'wav'>('mp3');const [kbps,setKbps]=useState(320);const [saveLibrary,setSaveLibrary]=useState(true);const [busy,setBusy]=useState('');const [message,setMessage]=useState('')
   const [sourceUrl,setSourceUrl]=useState('');const [controlsCollapsed,setControlsCollapsed]=useState(false);const [isFullscreen,setIsFullscreen]=useState(false);const [isPseudoFullscreen,setIsPseudoFullscreen]=useState(false)
   const [longFile,setLongFile]=useState<File|null>(null);const [longDuration,setLongDuration]=useState(0)
@@ -385,7 +386,7 @@ export default function QuickAudioWorkbench({mode,title,eyebrow,description,tagl
             return <article className="ax108-edit-card" key={item.id}><i aria-hidden="true">✦</i><div><strong>{title}</strong><small>{rest.length?rest.join(' · '):'Active'}</small></div><button type="button" title={'Remove '+title} aria-label={'Remove '+title} onClick={item.remove}>×</button></article>
           })}</div>:<p>No edits yet. Any changes you make will appear here.</p>}
         </section>
-        <section className="ax27-export-dock"><div><label>FORMAT<AudixoSelect ariaLabel="Audio export format" value={format} options={[{value:'mp3',label:'MP3'},{value:'wav',label:'WAV'}]} onChange={v=>setFormat(v as 'mp3'|'wav')}/></label>{format==='mp3'&&<label>QUALITY<AudixoSelect ariaLabel="Audio bitrate" value={String(kbps)} options={[96,128,192,256,320].map(v=>({value:String(v),label:`${v} kbps`}))} onChange={v=>setKbps(Number(v))}/></label>}<label className="v13-check"><input type="checkbox" checked={saveLibrary} onChange={e=>setSaveLibrary(e.target.checked)}/><span>Save to Library</span></label></div><div><button className="button button-glass" disabled={Boolean(busy)} onClick={preview}>Play edited preview</button><button className="button button-primary" disabled={Boolean(busy)} onClick={exportAudio}>{busy||`Download ${format.toUpperCase()}`}</button></div></section>
+        <section className="ax27-export-dock"><div><label>FORMAT<AudixoSelect ariaLabel="Audio export format" value={format} options={[{value:'mp3',label:'MP3'},{value:'wav',label:'WAV'}]} onChange={v=>setFormat(v as 'mp3'|'wav')}/></label>{format==='mp3'&&<div className="ax-editor-bitrate"><strong>Audixo quality</strong><SnapRail labels={editorBitrates.map(v=>v+' kbps')} index={editorBitrates.indexOf(kbps)} onIndex={i=>setKbps(editorBitrates[i])} ariaLabel="Audio bitrate" disabled={Boolean(busy)}/></div>}<label className="v13-check"><input type="checkbox" checked={saveLibrary} onChange={e=>setSaveLibrary(e.target.checked)}/><span>Save to Library</span></label></div><div><button className="button button-glass" disabled={Boolean(busy)} onClick={preview}>Play edited preview</button><button className="button button-primary" disabled={Boolean(busy)} onClick={exportAudio}>{busy||`Download ${format.toUpperCase()}`}</button></div></section>
 
         {message&&<div className="v13-tool-message ax27-tool-message">{message}</div>}
       </>}

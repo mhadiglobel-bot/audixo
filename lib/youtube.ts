@@ -44,7 +44,7 @@ function tidyError(raw:string,source:string){
  const lines=String(raw||'').split(/\r?\n/).filter(Boolean)
  const important=lines.filter(line=>/ERROR:|HTTP Error|403|bot|login|rate.limit|timeout|unavailable|private|challenge/i.test(line)).at(-1)||lines.at(-1)||''
  if(/sign in to confirm|not a bot|LOGIN_REQUIRED|403 Forbidden|HTTP Error 403|challenge|blocked/i.test(important)){
-  return source==='Instagram'?'Instagram refused this server request. The Reel may require authentication or Instagram may be blocking the Vercel IP address.':'YouTube refused this server request. Public videos may require source-side verification; saved cookies or a new request alone may not resolve a blocked Vercel IP.'
+  return source==='Instagram'?'Instagram refused this server request. The Reel may require authentication or Instagram may be blocking the Vercel IP address.':'YouTube refused this server request. Audixo cannot download this link right now. If you have an authorized direct MP4 or MP3 link, use that instead.'
  }
  if(/private|members.only|paid content|login required/i.test(important))return 'The video is private, restricted or requires an authorized account.'
  if(/unsupported url/i.test(important))return 'The source platform cannot provide this media at present.'
@@ -84,11 +84,16 @@ export async function extract(source:string,selector?:string):Promise<any>{
  }
 }
 
-export type MediaFormat={url:string;ext:string;vcodec:string;acodec:string;height:number;http_headers?:Record<string,string>;format_id?:string}
+export type MediaFormat={url:string;ext:string;vcodec:string;acodec:string;height:number;width?:number;http_headers?:Record<string,string>;format_id?:string}
 export function mediaFormats(meta:any):MediaFormat[]{return Array.isArray(meta?.formats)&&meta.formats.length?meta.formats:meta?.url?[meta]:[]}
 export function formatQualities(meta:any):{value:string;label:string}[]{
- const s=new Set<number>();for(const f of mediaFormats(meta)){const h=Number(f?.height||0);if(h>=144&&h<=4320&&f?.vcodec&&f.vcodec!=='none'&&/^https:\/\//.test(String(f.url||'')))s.add(h)}
- return [...s].sort((a,b)=>b-a).map(n=>({value:String(n),label:`${n}p`}))
+ const levels=new Map<number,string>()
+ for(const f of mediaFormats(meta)){
+  const height=Number(f?.height||0),width=Number(f?.width||0)
+  if(!Number.isInteger(height)||height<144||height>4320||!f?.vcodec||f.vcodec==='none'||!/^https:\/\//.test(String(f.url||'')))continue
+  if(!levels.has(height)||Number.isInteger(width)&&width>=144&&width<height)levels.set(height,width>=144&&width<height?width+' × '+height:height+'p')
+ }
+ return [...levels].sort(([a],[b])=>b-a).map(([h,label])=>({value:String(h),label}))
 }
 export const audioAvailable=(meta:any)=>mediaFormats(meta).some(f=>f?.acodec&&f.acodec!=='none')
 
@@ -116,10 +121,16 @@ export async function secureSource(f:MediaFormat):Promise<URL>{
  }
  return u
 }
-export function qualitySelector(quality:number){return `bv*[ext=mp4][height<=${quality}]+ba[ext=m4a]/b[ext=mp4][height<=${quality}]/bv*[height<=${quality}]+ba/b[height<=${quality}]`}
+export function qualitySelector(quality:number){
+ // Prefer an exact H.264 rendition. A compatible lower resolution must not
+ // silently replace a higher rendition the user selected.
+ const exact='[height='+quality+']',h264='[vcodec^=avc]'
+ return 'bv'+exact+h264+'+ba[ext=m4a]/b'+exact+h264+'/bv'+exact+h264+'+ba/bv'+exact+'+ba/b'+exact+'/bv'+exact
+}
 export async function selectStreams(data:any,format:'mp3'|'mp4'):Promise<{video?:MediaFormat,audio?:MediaFormat}>{
  const arr=Array.isArray(data?.requested_formats)?data.requested_formats:[]
- const selected=arr.length?arr:Array.isArray(data?.formats)?data.formats.filter((f:any)=>f?.format_id===data?.format_id):[data]
+ const chosen=Array.isArray(data?.formats)?data.formats.find((f:any)=>f?.format_id===data?.format_id):null
+ const selected=arr.length?arr:chosen?[chosen]:data?.url?[data]:[]
  const video=selected.find((x:any)=>x?.vcodec&&x.vcodec!=='none')
  const audio=selected.find((x:any)=>x?.acodec&&x.acodec!=='none')
  if(format==='mp3'&&!audio)throw new ExtractorError('This post has no usable audio track.')

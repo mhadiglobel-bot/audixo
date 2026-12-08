@@ -38,3 +38,9 @@ V26 requests Manrope and Nunito Sans from Google Fonts in `index.html`; font bin
 The YouTube-to-MP3 API can call an operator-configured Cobalt-compatible HTTPS endpoint or discover compatible community instances. No third-party converter webpage, executable, FFmpeg binary, yt-dlp binary, AI weight file or downloaded media is bundled in this ZIP.
 
 Only process media you are permitted to use. Source-media rights remain with their owners.
+
+## Browser-local lyrics recognition
+
+- [OpenAI Whisper base](https://huggingface.co/openai/whisper-base), MIT.
+- [Xenova's Transformers.js ONNX conversion](https://huggingface.co/Xenova/whisper-base/tree/64da57285918e20ea79ea5c88eed7197933abaa8), pinned. The build verifies all asset SHA-256 hashes. Browsers load the model on demand from Audixo; song audio is not uploaded.
+- The distributed OpenAI Whisper model license is served at `/lyrics-models/LICENSE`.

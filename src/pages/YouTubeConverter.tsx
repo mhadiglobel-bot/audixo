@@ -107,6 +107,7 @@ export default function YouTubeConverter(){
   if(busy||!canDownload)return
   const controller=new AbortController()
   running.current?.abort();running.current=controller
+  const setTransferProgress=(event:Progress)=>{if(!controller.signal.aborted&&running.current===controller)setProgress(event)}
   clearReadyFile();setBusy(true);setOperation('download');setCompleted(false);setDownloadHref('');setNotice('')
   setProgress({stage:'Preparing '+format.toUpperCase()+' download…'})
   try{
@@ -119,7 +120,7 @@ export default function YouTubeConverter(){
     const stream=preview.streams[0]
     if(format==='mp4'&&stream.kind!=='mp4')throw new MediaServiceError('This direct link is audio, not MP4.','QUALITY_UNAVAILABLE')
     if(format==='mp3'&&stream.kind!=='audio')throw new MediaServiceError('Direct video links can only be saved as MP4 here.','UNSUPPORTED_CODEC')
-    const blob=await readDirectSource(stream,format,controller.signal,setProgress,outputName(preview.title,format))
+    const blob=await readDirectSource(stream,format,controller.signal,setTransferProgress,outputName(preview.title,format))
     if(controller.signal.aborted)return
     if(blob)offerBrowserSave(blob,outputName(preview.title,format))
     else {
@@ -131,7 +132,7 @@ export default function YouTubeConverter(){
     const job=await mediaRequest<MediaJob>('start',{url:preview.url,format,quality:format==='mp4'?quality:undefined,bitrate:format==='mp3'?mp3Bitrate:undefined},controller.signal)
     if(!job.url||!job.url.startsWith('/api/media?action=file&token='))throw new MediaServiceError('The media service returned an invalid download link.','BAD_DOWNLOAD_LINK')
     try{
-     const blob=await streamSameOriginMedia(job.url,format,controller.signal,setProgress,destination)
+     const blob=await streamSameOriginMedia(job.url,format,controller.signal,setTransferProgress,destination)
      if(controller.signal.aborted)return
      if(blob)offerBrowserSave(blob,outputName(preview.title,format))
      else{
@@ -151,16 +152,16 @@ export default function YouTubeConverter(){
     }
    }
   }catch(error){
-   if(!aborted(error)){setCompleted(false);setProgress(null);setNotice(explainMediaError(error))}
+   if(!controller.signal.aborted&&!aborted(error)){setCompleted(false);setProgress(null);setNotice(explainMediaError(error))}
   }finally{
-   if(running.current===controller)running.current=null
-   setBusy(false)
+   if(running.current===controller){running.current=null;setBusy(false)}
   }
  }
  const cancel=()=>{version.current++;clearDownloadFrame();clearReadyFile();running.current?.abort();running.current=null;setBusy(false);setOperation(null);setProgress(null);setDownloadHref('');setNotice('Operation cancelled. A browser-managed transfer may continue in Downloads.')}
  const resetDownload=()=>{clearDownloadFrame();clearReadyFile();setProgress(null);setOperation(null);setNotice('');setDownloadHref('');setCompleted(false)}
  const formats=[{id:'mp3' as const,title:'MP3'},{id:'mp4' as const,title:'MP4'}]
- const cta=format==='mp3'?(preview?.remote===false&&audioReady?'Download original MP3':`Download MP3 · ${mp3Bitrate} kbps`):`Download MP4${quality?` · ${quality}p`:''}`
+ const qualityLabel=available.find(option=>option.value===quality)?.label||quality+'p'
+ const cta=format==='mp3'?(preview?.remote===false&&audioReady?'Download original MP3':`Download MP3 · ${mp3Bitrate} kbps`):`Download MP4${quality?` · ${qualityLabel}`:''}`
  const cannotDownload=active&&!canDownload
  return <SiteShell><Seo title="MP3 & MP4 Downloader for YouTube and Instagram | AUDIXO" description="Convert authorized public YouTube and Instagram videos into MP3 audio or MP4 video, using source-verified quality." path="/tools/social-video-downloader"/>
  <main className="page-shell ax39-converter ax59-converter">

@@ -1,6 +1,7 @@
 /** Real Chromium contract for responsive quality rails and honest progress. */
 import assert from 'node:assert/strict'
-import {chromium} from 'playwright'
+import {createRequire} from 'node:module'
+const {chromium}=createRequire(import.meta.url)('playwright')
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -29,15 +30,15 @@ try{
  const mp3Input=page.getByRole('slider',{name:'MP3 bitrate'})
  await mp3Input.waitFor({state:'attached'})
  assert(!(await page.locator('.ax84-quality-pill').count()),'Quality pills should be removed')
- assert.equal(await page.locator('.ax106-snap-value').innerText(),'320 kbps')
+ assert.equal(await page.locator('.ax106-snap-label.is-selected').innerText(),'320 kbps')
  await mp3Input.focus();await mp3Input.press('Home')
- assert.equal(await page.locator('.ax106-snap-value').innerText(),'64 kbps')
+ assert.equal(await page.locator('.ax106-snap-label.is-selected').innerText(),'64 kbps')
  assert(await page.getByRole('button',{name:/Download MP3 · 64 kbps/}).isDisabled(),'Download waits for a source')
  await page.locator('.ax81-format-control button').nth(1).click()
  const preference=page.getByRole('slider',{name:'MP4 quality preference'})
  await preference.focus();await preference.press('End')
- assert.equal(await page.locator('.ax106-snap-value').innerText(),'4320p')
- assert((await page.locator('.ax106-quality').innerText()).includes('144p–4320p'))
+ assert.equal(await page.locator('.ax106-snap-label.is-selected').innerText(),'4320p')
+ assert((await page.locator('.ax106-quality').innerText()).includes('Analyze a link to see its available resolutions.'))
  assert(await page.getByRole('button',{name:/Download MP4/}).isDisabled())
  const meta={url:'https://www.youtube.com/watch?v=dQw4w9WgXcQ',platform:'YouTube',title:'180p Demo',author:'AUDIXO Test',thumbnail:'',duration:24,qualities:[{value:'144',label:'144p'},{value:'180',label:'180p'}],audioAvailable:true,streams:[],remote:true,sourceNote:'Fixture source'}
  await page.route('**/api/media?action=meta',async route=>{await new Promise(r=>setTimeout(r,850));await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(meta)})})
@@ -48,7 +49,7 @@ try{
  assert.equal(await analyzing.getAttribute('aria-valuenow'),null,'Do not invent an analysis percentage')
  await page.getByRole('slider',{name:'MP4 source resolution'}).waitFor({state:'attached',timeout:10000})
  const maxText=await page.locator('.ax106-quality').innerText()
- assert(maxText.includes('Source range:'))
+ assert(maxText.includes('Only resolutions offered by this source are shown.'))
  assert(maxText.includes('180p'))
  assert(!maxText.includes('4320p'))
  const quality=page.getByRole('slider',{name:'MP4 source resolution'})
@@ -106,10 +107,15 @@ try{
  assert.deepEqual(Buffer.from(writerBytes),mp3,'Native writer must save the full valid media')
  console.log('SOCIAL NATIVE FILE SAVED PASS: closed native writer, byte-perfect file, honest 100%')
 
- // Only internal stops have marker dots, value is outside the moving rail.
+ // Each unselected stop has a marker, and selected value sits above the thumb.
  assert.equal(await page.locator('.ax107-local-import').count(),0)
- assert.equal(await page.locator('.ax106-snap-marker').count(),3)
- assert.equal(await page.locator('.ax106-snap-track .ax106-snap-value').count(),0)
+ assert.equal(await page.locator('.ax106-snap-marker').count(),4)
+ const label=page.locator('.ax106-snap-label.is-selected'),thumb=page.locator('.ax106-snap-thumb')
+ const lb=await label.boundingBox(),tb=await thumb.boundingBox()
+ assert(lb.y+lb.height<tb.y)
+ assert(Math.abs(lb.x+lb.width/2-tb.x-tb.width/2)<2)
+ assert.equal(await label.evaluate(e=>getComputedStyle(e).color),'rgb(11, 11, 13)')
+ assert.equal(await label.evaluate(e=>getComputedStyle(e).fontWeight),'900')
  const formatMotion=await page.locator('.ax107-format-switch').evaluate(e=>getComputedStyle(e,'::before').animationName)
  const downloadMotion=await page.locator('.ax107-download').evaluate(e=>getComputedStyle(e).animationName)
  assert(formatMotion.includes('ax107Fluid')&&downloadMotion.includes('ax107Fluid'),'Fluid neon gradient must continuously animate on toggle and download CTA')

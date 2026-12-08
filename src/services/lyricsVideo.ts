@@ -3,7 +3,7 @@
  * is loaded on demand and runs locally using WebCodecs.
  */
 export type WordCue={text:string;start:number;end:number}
-export type LyricLine={id:string;start:number;end:number;words:WordCue[]}
+export type LyricLine={id:string;start:number;end:number;words:WordCue[];wordTiming?:boolean}
 export const lyricFormats={landscape:{width:1280,height:720,ratio:'16:9',name:'Horizontal'},portrait:{width:720,height:1280,ratio:'9:16',name:'Vertical'},square:{width:1080,height:1080,ratio:'1:1',name:'Square'}} as const
 export type Aspect=keyof typeof lyricFormats
 export const lyricThemes={
@@ -22,43 +22,65 @@ const letters:Record<string,string>={
  'अ':'a','आ':'aa','इ':'i','ई':'ee','उ':'u','ऊ':'oo','ए':'e','ऐ':'ai','ओ':'o','औ':'au','क':'k','ख':'kh','ग':'g','घ':'gh','च':'ch','छ':'chh','ज':'j','झ':'jh','ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','त':'t','थ':'th','द':'d','ध':'dh','न':'n','प':'p','फ':'ph','ब':'b','भ':'bh','म':'m','य':'y','र':'r','ल':'l','व':'v','श':'sh','ष':'sh','स':'s','ह':'h','ा':'aa','ि':'i','ी':'ee','ु':'u','ू':'oo','े':'e','ै':'ai','ो':'o','ौ':'au','ं':'n','ः':'h','्':'',
  'ਅ':'a','ਆ':'aa','ਇ':'i','ਈ':'ee','ਉ':'u','ਊ':'oo','ਏ':'e','ਐ':'ai','ਓ':'o','ਔ':'au','ਕ':'k','ਖ':'kh','ਗ':'g','ਘ':'gh','ਚ':'ch','ਛ':'chh','ਜ':'j','ਝ':'jh','ਟ':'t','ਠ':'th','ਡ':'d','ਢ':'dh','ਣ':'n','ਤ':'t','ਥ':'th','ਦ':'d','ਧ':'dh','ਨ':'n','ਪ':'p','ਫ':'ph','ਬ':'b','ਭ':'bh','ਮ':'m','ਯ':'y','ਰ':'r','ਲ':'l','ਵ':'v','ਸ਼':'sh','ਸ':'s','ਹ':'h','ੜ':'r','ਾ':'aa','ਿ':'i','ੀ':'ee','ੁ':'u','ੂ':'oo','ੇ':'e','ੈ':'ai','ੋ':'o','ੌ':'au','ੰ':'n','ਂ':'n','੍':''
 }
-/** Approximate readable Latin transliteration, NOT a certified linguistic romanization. */
-export function romanize(input:string):string{
- return Array.from(input).map(ch=>{
+const romanWords:Record<string,string>={
+ 'میں':'main','ہیں':'hain','ہے':'hai','تم':'tum','ہم':'hum','میرے':'mere','ٹھیک':'theek','ہوں':'hoon','آپ':'aap','یہ':'ye','وہ':'woh','دل':'dil','جان':'jaan','میرا':'mera','میری':'meri','تیرا':'tera','تیری':'teri','نہیں':'nahi','ہو':'ho','کو':'ko','کہ':'ke','کے':'ke','کی':'ki','کا':'ka','اور':'aur','پیار':'pyaar','ساتھ':'saath','دنیا':'duniya','رات':'raat','بات':'baat','تمہیں':'tumhein','مجھے':'mujhe',
+ 'मैं':'main','में':'mein','हैं':'hain','है':'hai','से':'se','सेँ':'sen','था':'tha','थे':'the','थी':'thi','नहीं':'nahi','हूँ':'hoon','और':'aur','वो':'woh','ये':'ye','तू':'tu','तेरा':'tera','मेरा':'mera','दिल':'dil','क्या':'kya','ठीक':'theek','क्यों':'kyun','साथ':'saath','करता':'karta','रहता':'rehta','रहती':'rehti','सपना':'sapna','करूँ':'karoon','करूं':'karoon','प्यार':'pyaar','छोरा':'chhora','छोरी':'chhori','गाम':'gaam','सै':'sai','तन्ने':'tanne','मन्ने':'manne','घणा':'ghana',
+}
+const devaConsonants=/[क-हक़-य़]/
+const devaVowels=/[ािीुूृॅेैॉोौ]/
+// Transliteration keeps the sung words/dialect rather than translating them.
+// Devanagari consonants carry a vowel unless a mark or final schwa deletes it.
+function romanDevanagari(word:string){
+ const chars=Array.from(word)
+ return chars.map((ch,i)=>{
+  if(!devaConsonants.test(ch))return ch==='ँ'?'n':ch==='़'?'':letters[ch]??ch
+  const next=chars[i+1]==='़'?chars[i+2]:chars[i+1]
+  const mapped=ch==='व'?'w':ch==='ञ'?'ny':letters[ch]??ch
+  return mapped+(next&&next!=='्'&&!devaVowels.test(next)?'a':'')
+ }).join('')
+}
+function romanWord(word:string){
+ const normalized=word.normalize('NFKC').replace(/[\u0640\u200c\u200d]/g,'')
+ if(romanWords[normalized])return romanWords[normalized]
+ if(/[\u0900-\u097f]/.test(normalized))return romanDevanagari(normalized)
+ return Array.from(normalized).map(ch=>{
   const lower=ch.toLowerCase(),mapped=letters[lower]
   if(mapped===undefined)return ch
   return ch!==lower&&mapped?mapped[0].toUpperCase()+mapped.slice(1):mapped
- }).join('').normalize('NFKC')
+ }).join('')
+}
+export function romanize(input:string):string{
+ return input.normalize('NFKC').replace(/[\p{L}\p{M}\u200c\u200d]+/gu,romanWord).replace(/،/g,',').replace(/۔/g,'.').replace(/؟/g,'?')
 }
 const split=(s:string)=>clean(s).split(/\s+/).filter(Boolean)
-const arrange=(text:string,start:number,end:number):WordCue[]=>{
- const words=split(romanize(text)),len=Math.max(.08,end-start)
- const weights=words.map(w=>Math.max(1,w.length)),sum=weights.reduce((a,b)=>a+b,0)||1
- let pos=start
- return words.map((word,i)=>{const span=i===words.length-1?end-pos:len*weights[i]/sum;const cue={text:word,start:pos,end:pos+span};pos+=span;return cue})
-}
+const arrange=(text:string,start:number,end:number):WordCue[]=>split(romanize(text)).map(text=>({text,start,end}))
 export function fromWordCues(chunks:{text:string;timestamp:[number|null,number|null]}[],duration:number):LyricLine[]{
- const words:WordCue[]=[]
+ const words:{cue:WordCue;precise:boolean}[]=[]
  for(const c of chunks){
-  if(typeof c.timestamp?.[0]!=='number'||!Number.isFinite(c.timestamp[0]))continue
-  const start=clamp(c.timestamp[0],0,duration),end=clamp(c.timestamp[1]??start+.18,start,duration)
-  if(!clean(c.text)||end<=start)continue
-  // Some models return multi-word segments despite a word timestamp request.
-  const splitWords=split(c.text)
-  // Keep the original script and real word timings from the model. Only infer
-  // intra-cue timing when the model sends more than one word in a single cue.
-  const total=splitWords.reduce((sum,w)=>sum+w.length,0)||1
-  let position=start
-  splitWords.forEach((word,i)=>{const next=i===splitWords.length-1?end:position+(end-start)*word.length/total;words.push({text:word,start:position,end:next});position=next})
+  const [rawStart,rawEnd]=c.timestamp??[]
+  if(rawStart==null||rawEnd==null||!Number.isFinite(rawStart)||!Number.isFinite(rawEnd))continue
+  const start=clamp(rawStart,0,duration),end=clamp(rawEnd,start,duration)
+  const text=clean(romanize(c.text)).replace(/^[♫♪\s]+|[♫♪\s]+$/g,'')
+  if(!/\p{L}/u.test(text)||end<=start||((text.startsWith('[')&&text.endsWith(']'))||(text.startsWith('(')&&text.endsWith(')'))))continue
+  words.push({cue:{text,start,end},precise:split(text).length===1})
  }
- words.sort((a,b)=>a.start-b.start)
+ words.sort((a,b)=>a.cue.start-b.cue.start)
  const lines:LyricLine[]=[]
- let group:WordCue[]=[]
- const flush=()=>{if(!group.length)return;const first=group[0],last=group[group.length-1];lines.push({id:'line-'+lines.length,start:first.start,end:last.end,words:group});group=[]}
+ let group:typeof words=[]
+ const flush=()=>{
+  if(!group.length)return
+  const first=group[0].cue,end=Math.max(...group.map(w=>w.cue.end))
+  const wordTiming=group.every(w=>w.precise)
+  lines.push({id:'line-'+lines.length,start:first.start,end,wordTiming,words:wordTiming?group.map(w=>w.cue):group.flatMap(w=>split(w.cue.text).map(text=>({...w.cue,text})))})
+  group=[]
+ }
  for(const word of words){
-  if(group.length&&(group.length>=7||word.start-group[group.length-1].end>1||word.end-group[0].start>4.8))flush()
+  const previous=group.at(-1)?.cue
+  if(previous&&word.cue.text.toLowerCase()===previous.text.toLowerCase()&&word.cue.start-previous.start<.12)continue
+  if(previous&&(group.length>=7||word.cue.start-previous.end>.8||word.cue.end-group[0].cue.start>4.8||previous.end-word.cue.start>.08||group[0].precise!==word.precise))flush()
   group.push(word)
- }flush()
+ }
+ flush()
  return lines
 }
 const lrc=/^\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]\s*(.*)$/
@@ -80,7 +102,7 @@ export function parseLyricText(raw:string,duration:number):{lines:LyricLine[];es
    const end=clamp(Math.max(entry.start+.2,next-.06),entry.start+.05,duration)
    return {id:'lrc-'+i,start:entry.start,end,words:arrange(entry.text,entry.start,end)}
   })
-  return {lines,estimated:true} // LRC line times are known, individual word timings are estimated.
+  return {lines,estimated:true} // LRC only provides line times.
  }
  const nonEmpty=plain.length?plain:raw.split(/\r?\n/).map(clean).filter(Boolean)
  const lines=nonEmpty.map((text,i)=>{
@@ -92,8 +114,10 @@ export function parseLyricText(raw:string,duration:number):{lines:LyricLine[];es
 export function editLine(line:LyricLine,patch:{start?:number;end?:number;text?:string},duration:number):LyricLine{
  const start=clamp(Number(patch.start??line.start),0,Math.max(0,duration-.06))
  const end=clamp(Math.max(start+.06,Number(patch.end??line.end)),start+.06,duration)
- const words=patch.text===undefined?line.words.map(word=>({...word,start:start+(word.start-line.start)/Math.max(.001,line.end-line.start)*(end-start),end:start+(word.end-line.start)/Math.max(.001,line.end-line.start)*(end-start)})):split(patch.text).map((text,i,all)=>({text,start:start+(end-start)*i/all.length,end:start+(end-start)*(i+1)/all.length}))
- return {...line,start,end,words}
+ const replacement=patch.text===undefined?null:split(romanize(patch.text))
+ const preserve=!replacement||replacement.length===line.words.length
+ const words=preserve?line.words.map((word,i)=>({...word,text:replacement?.[i]??word.text,start:start+(word.start-line.start)/Math.max(.001,line.end-line.start)*(end-start),end:start+(word.end-line.start)/Math.max(.001,line.end-line.start)*(end-start)})):(replacement??[]).map(text=>({text,start,end}))
+ return {...line,start,end,words,wordTiming:preserve&&line.wordTiming}
 }
 export function activeLineIndex(lines:LyricLine[],time:number):number{
  for(let i=0;i<lines.length;i++)if(time>=lines[i].start&&time<lines[i].end)return i
@@ -122,7 +146,7 @@ export function drawLyrics(canvas:HTMLCanvasElement,lines:LyricLine[],time:numbe
  ctx.fillStyle='#e9edfa';ctx.fillText(opts.title.slice(0,46),w/2,h*.19,w*.88)
  const i=activeLineIndex(lines,time+opts.offset),line=i>=0?lines[i]:null
  const text=wordsText(line)
- const display=text||(time+opts.offset<(lines[0]?.start??0)?'♫  YOUR SOUND  ♫':'')
+ const display=text
  const maxWidth=w*.84,maxFont=major
  const parts=display.split(' '),rows:string[]=[]
  let row=''
@@ -139,9 +163,9 @@ export function drawLyrics(canvas:HTMLCanvasElement,lines:LyricLine[],time:numbe
   const total=widths.reduce((a,v)=>a+v,0)+space*(tokens.length-1)
   let x=(w-total)/2
   tokens.forEach((token,k)=>{
-   const word=line?.words[cursor];const lit=word&&time+opts.offset>=word.start&&time+opts.offset<word.end
+   const word=line?.wordTiming?line.words[cursor]:undefined;const lit=word&&time+opts.offset>=word.start&&time+opts.offset<word.end
    const past=word&&time+opts.offset>=word.end
-   ctx.fillStyle=lit?'#ffffff':past?accent:'#a5b1c9'
+   ctx.fillStyle=lit||line&&!line.wordTiming?'#ffffff':past?accent:'#a5b1c9'
    ctx.shadowColor=lit?accent:'transparent';ctx.shadowBlur=lit?major*.46:0
    ctx.textAlign='left';ctx.fillText(token,x,firstY+r*lineHeight)
    ctx.shadowBlur=0;x+=widths[k]+space;cursor++

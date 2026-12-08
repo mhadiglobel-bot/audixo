@@ -59,7 +59,7 @@ export async function readDirectSource(stream:DirectStream,kind:MediaKind,signal
  let response:Response
  onProgress({stage:'Connecting to original media source…'})
  try{response=await fetch(stream.url,{method:'GET',mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',signal})}
- catch(e){if(signal.aborted)throw e;throw new MediaServiceError('YouTube did not allow direct browser access to this media (CORS, IP restrictions, or expired source).','CORS_BLOCKED')}
+ catch(e){if(signal.aborted)throw e;throw new MediaServiceError('The media host did not permit direct browser access. Check that the file link is public and has not expired.','CORS_BLOCKED')}
  if(!response.ok||!response.body)throw new MediaServiceError(`Source returned HTTP ${response.status}. Analyze the video again.`,'SOURCE_UNAVAILABLE',response.status)
  const mime=response.headers.get('content-type')||stream.mimeType
  if(/text\/html|application\/json/i.test(mime))throw new MediaServiceError('The media source returned a page rather than audio or video.','WRONG_FILE_TYPE')

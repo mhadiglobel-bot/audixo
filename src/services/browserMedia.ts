@@ -80,7 +80,8 @@ export async function readDirectSource(stream:DirectStream,kind:MediaKind,signal
   if(received===0)throw new MediaServiceError('No media bytes were received.','SOURCE_UNAVAILABLE')
   if(isMp4&&!checked)throw new MediaServiceError('Source output was not a valid MP4 file.','WRONG_FILE_TYPE')
   if(destination){await destination.close();destination=null;onProgress({stage:'Saved MP4 to your device',percent:100,bytes:received});return null}
-  onProgress({stage:'Downloaded to browser',percent:100,bytes:received})
+  // The network transfer is complete, but an ordinary browser save has not been confirmed.
+  onProgress({stage:'File ready in browser · save to device',percent:99,bytes:received})
   return new Blob(chunks as BlobPart[],{type:kind==='mp4'?'video/mp4':stream.mimeType})
  }catch(e){if(destination){try{await destination.abort()}catch{}}throw e}
  finally{void reader.cancel().catch(()=>{})}
@@ -184,7 +185,7 @@ export async function streamSameOriginMedia(href:string,kind:MediaKind,signal:Ab
  if(!saveHandle&&length>limit)throw new MediaServiceError('This file requires the browser native download path on this device.','STREAM_TOO_LARGE')
  const reader=response.body.getReader()
  const chunks:Uint8Array[]=[]
- let writer:FileSystemWritableFileStream|null=null,bytes=0,lastUpdate=0
+ let writer:FileSystemWritableFileStream|null=null,bytes=0,lastUpdate=0,head=new Uint8Array(0)
  try{
   if(saveHandle)writer=await saveHandle.createWritable()
   for(;;){
@@ -193,6 +194,7 @@ export async function streamSameOriginMedia(href:string,kind:MediaKind,signal:Ab
    if(done)break
    if(!value?.byteLength)continue
    bytes+=value.byteLength
+   if(head.length<64){const prefix=value.subarray(0,64-head.length);const next=new Uint8Array(head.length+prefix.length);next.set(head);next.set(prefix,head.length);head=next}
    if(!writer&&bytes>limit)throw new MediaServiceError('This file requires the browser native download path on this device.','STREAM_TOO_LARGE')
    if(writer)await writer.write(value)
    else chunks.push(value)
@@ -202,9 +204,20 @@ export async function streamSameOriginMedia(href:string,kind:MediaKind,signal:Ab
     lastUpdate=now
    }
   }
-  if(bytes===0)throw new MediaServiceError('The media source returned an empty file.','SOURCE_UNAVAILABLE')
-  onProgress({stage:'Download complete',percent:100,bytes})
-  if(writer){await writer.close();writer=null;return null}
+  if(bytes<256)throw new MediaServiceError('The media stream ended without a valid media file.','INCOMPLETE_FILE')
+  if(length>0&&bytes!==length)throw new MediaServiceError('The media transfer was incomplete ('+bytes+' of '+length+' bytes).','INCOMPLETE_FILE')
+  const validMp3=kind==='mp3'&&(head[0]===73&&head[1]===68&&head[2]===51||head[0]===255&&(head[1]&224)===224)
+  const validMp4=kind==='mp4'&&head[4]===102&&head[5]===116&&head[6]===121&&head[7]===112
+  if(!validMp3&&!validMp4)throw new MediaServiceError('The server returned invalid '+kind.toUpperCase()+' data. Nothing was saved.','WRONG_FILE_TYPE')
+  if(writer){
+   // Only a successfully closed native file writer confirms actual disk save.
+   await writer.close();writer=null
+   onProgress({stage:'Saved to your device',percent:100,bytes})
+   return null
+  }
+  // After a fetch completes the browser may still block the simulated anchor.
+  // Keep the file ready for an explicit user-initiated Save action.
+  onProgress({stage:'File ready in browser · save to device',percent:99,bytes})
   return new Blob(chunks as BlobPart[],{type:expected})
  }catch(error){if(writer){try{await writer.abort()}catch{}}throw error}
  finally{void reader.cancel().catch(()=>{})}

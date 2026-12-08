@@ -11,7 +11,7 @@ const cols=[
  ]},
  {name:'Explore',links:[
   ['Home','/'],['Features','/features'],['How It Works','/how-it-works'],['About AUDIXO','/about'],
-  ['Nexivo','/nexivo'],['Changelog','/changelog'],['Pricing','/pricing'],['Sound Journal','/blog'],['MP3 File Size Reference','/reference/mp3-file-size']
+  ['Changelog','/changelog'],['Pricing','/pricing'],['Sound Journal','/blog'],['MP3 File Size Reference','/reference/mp3-file-size']
  ]},
  {name:'Help & Support',links:[['Help Center','/help'],['FAQ','/faq'],['Contact','/contact']]},
  {name:'Legal',links:[['Privacy Policy','/privacy'],['Terms of Use','/terms'],['Copyright & Media Rights','/copyright']]}
@@ -34,6 +34,6 @@ export default function Footer(){
     {col.links.map(([label,to])=><Link key={to} to={to}>{label}</Link>)}
    </nav>)}
   </div>
-  <div className="page-shell ax96-footer-bottom"><span>© {new Date().getFullYear()} AUDIXO Studio · A Nexivo product.</span><span>Created for the freedom to make sound.</span></div>
+  <div className="page-shell ax96-footer-bottom"><span>© {new Date().getFullYear()} AUDIXO Studio.</span><span>Created for the freedom to make sound.</span></div>
  </footer>
 }

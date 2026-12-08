@@ -4,8 +4,16 @@
  */
 export type WordCue={text:string;start:number;end:number}
 export type LyricLine={id:string;start:number;end:number;words:WordCue[]}
-export type Aspect='landscape'|'portrait'
-export type Theme='midnight'|'aurora'|'rose'
+export const lyricFormats={landscape:{width:1280,height:720,ratio:'16:9',name:'Horizontal'},portrait:{width:720,height:1280,ratio:'9:16',name:'Vertical'},square:{width:1080,height:1080,ratio:'1:1',name:'Square'}} as const
+export type Aspect=keyof typeof lyricFormats
+export const lyricThemes={
+ midnight:{name:'Midnight',colors:['#09152a','#202149','#25dbbc']},
+ aurora:{name:'Aurora',colors:['#061e29','#113a45','#08e9d5']},
+ rose:{name:'Rose',colors:['#1a1030','#3a1941','#f45dbf']},
+ ember:{name:'Ember',colors:['#181014','#402020','#ff9461']},
+ silver:{name:'Silver',colors:['#101820','#273747','#c3d7f8']},
+} as const
+export type Theme=keyof typeof lyricThemes
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n))
 const clean=(s:string)=>String(s||'').replace(/\s+/g,' ').trim()
 const letters:Record<string,string>={
@@ -29,13 +37,19 @@ const arrange=(text:string,start:number,end:number):WordCue[]=>{
  let pos=start
  return words.map((word,i)=>{const span=i===words.length-1?end-pos:len*weights[i]/sum;const cue={text:word,start:pos,end:pos+span};pos+=span;return cue})
 }
-export function fromWordCues(chunks:{text:string;timestamp:[number,number]}[],duration:number):LyricLine[]{
+export function fromWordCues(chunks:{text:string;timestamp:[number|null,number|null]}[],duration:number):LyricLine[]{
  const words:WordCue[]=[]
  for(const c of chunks){
-  const start=clamp(Number(c.timestamp?.[0])||0,0,duration),end=clamp(Number(c.timestamp?.[1])||start+.18,start+.05,duration)
+  if(typeof c.timestamp?.[0]!=='number'||!Number.isFinite(c.timestamp[0]))continue
+  const start=clamp(c.timestamp[0],0,duration),end=clamp(c.timestamp[1]??start+.18,start,duration)
   if(!clean(c.text)||end<=start)continue
   // Some models return multi-word segments despite a word timestamp request.
-  words.push(...arrange(c.text,start,end))
+  const splitWords=split(c.text)
+  // Keep the original script and real word timings from the model. Only infer
+  // intra-cue timing when the model sends more than one word in a single cue.
+  const total=splitWords.reduce((sum,w)=>sum+w.length,0)||1
+  let position=start
+  splitWords.forEach((word,i)=>{const next=i===splitWords.length-1?end:position+(end-start)*word.length/total;words.push({text:word,start:position,end:next});position=next})
  }
  words.sort((a,b)=>a.start-b.start)
  const lines:LyricLine[]=[]
@@ -78,8 +92,8 @@ export function parseLyricText(raw:string,duration:number):{lines:LyricLine[];es
 export function editLine(line:LyricLine,patch:{start?:number;end?:number;text?:string},duration:number):LyricLine{
  const start=clamp(Number(patch.start??line.start),0,Math.max(0,duration-.06))
  const end=clamp(Math.max(start+.06,Number(patch.end??line.end)),start+.06,duration)
- const text=patch.text??line.words.map(w=>w.text).join(' ')
- return {...line,start,end,words:arrange(text,start,end)}
+ const words=patch.text===undefined?line.words.map(word=>({...word,start:start+(word.start-line.start)/Math.max(.001,line.end-line.start)*(end-start),end:start+(word.end-line.start)/Math.max(.001,line.end-line.start)*(end-start)})):split(patch.text).map((text,i,all)=>({text,start:start+(end-start)*i/all.length,end:start+(end-start)*(i+1)/all.length}))
+ return {...line,start,end,words}
 }
 export function activeLineIndex(lines:LyricLine[],time:number):number{
  for(let i=0;i<lines.length;i++)if(time>=lines[i].start&&time<lines[i].end)return i
@@ -95,8 +109,7 @@ export function downloadBlob(blob:Blob,name:string){
 export function drawLyrics(canvas:HTMLCanvasElement,lines:LyricLine[],time:number,opts:{title:string;theme:Theme;offset:number}){
  const ctx=canvas.getContext('2d');if(!ctx)return
  const w=canvas.width,h=canvas.height,s=Math.min(w/1280,h/720),portrait=h>w
- const colors:Record<Theme,[string,string,string]>={midnight:['#09152a','#202149','#25dbbc'],aurora:['#061e29','#113a45','#08e9d5'],rose:['#1a1030','#3a1941','#f45dbf']}
- const [a,b,accent]=colors[opts.theme],bg=ctx.createLinearGradient(0,0,w,h)
+ const [a,b,accent]=lyricThemes[opts.theme].colors,bg=ctx.createLinearGradient(0,0,w,h)
  bg.addColorStop(0,a);bg.addColorStop(1,b);ctx.fillStyle=bg;ctx.fillRect(0,0,w,h)
  const orb=ctx.createRadialGradient(w*.73,h*.3,0,w*.73,h*.3,w*.6)
  orb.addColorStop(0,accent+'35');orb.addColorStop(1,'#00000000')
@@ -143,33 +156,47 @@ export async function renderLyricMp4(options:{
  audio:AudioBuffer;lines:LyricLine[];title:string;theme:Theme;offset:number;aspect:Aspect;
  onProgress:(value:number)=>void;signal:AbortSignal
 }):Promise<Blob>{
- if(typeof (globalThis as any).VideoEncoder==='undefined'||typeof (globalThis as any).AudioEncoder==='undefined')throw Error('MP4 export needs a current desktop Chrome/Edge browser with WebCodecs H.264 and AAC support.')
- const url='https://esm.sh/mediabunny@1.65.2'
- const m:any=await import(/* @vite-ignore */ url)
- if(options.signal.aborted)throw new DOMException('Cancelled','AbortError')
+ if(typeof VideoEncoder==='undefined'||typeof AudioEncoder==='undefined')throw Error('Video export needs a current desktop browser with WebCodecs, such as Chrome or Edge.')
+ const m=await import('mediabunny')
+ options.signal.throwIfAborted()
  const canvas=document.createElement('canvas')
- canvas.width=options.aspect==='portrait'?720:1280;canvas.height=options.aspect==='portrait'?1280:720
+ ;({width:canvas.width,height:canvas.height}=lyricFormats[options.aspect])
+ const fps=15,total=Math.max(1,Math.ceil(options.audio.duration*fps))
+ const native=await m.canEncodeVideo('avc',{width:canvas.width,height:canvas.height,bitrate:2_400_000})&&await m.canEncodeAudio('aac',{sampleRate:options.audio.sampleRate,numberOfChannels:options.audio.numberOfChannels,bitrate:160_000})
+ options.signal.throwIfAborted()
  const target=new m.BufferTarget()
- const output=new m.Output({format:new m.Mp4OutputFormat(),target})
- const video=new m.CanvasSource(canvas,{codec:'avc',quality:new m.Quality({bitrate:2_400_000}),keyFrameInterval:2})
- const audio=new m.AudioBufferSource({codec:'aac',quality:new m.Quality({bitrate:160_000})})
+ const output=new m.Output({format:native?new m.Mp4OutputFormat():new m.WebMOutputFormat(),target})
+ const video=new m.CanvasSource(canvas,{codec:native?'avc':'vp8',bitrate:2_400_000,keyFrameInterval:2})
+ const audio=new m.AudioBufferSource({codec:native?'aac':'opus',bitrate:160_000})
  output.addVideoTrack(video);output.addAudioTrack(audio)
+ const cancel=()=>{void output.cancel().catch(()=>{})}
+ options.signal.addEventListener('abort',cancel,{once:true})
  try{
   await output.start()
+  options.onProgress(1)
   await audio.add(options.audio)
+  options.onProgress(10)
   audio.close()
-  const fps=15,total=Math.max(1,Math.ceil(options.audio.duration*fps))
   for(let frame=0;frame<total;frame++){
-   if(options.signal.aborted)throw new DOMException('Cancelled','AbortError')
+   options.signal.throwIfAborted()
    const time=frame/fps
    drawLyrics(canvas,options.lines,time,{title:options.title,theme:options.theme,offset:options.offset})
    await video.add(time,Math.min(1/fps,options.audio.duration-time))
-   if(frame%15===0)options.onProgress(Math.round(frame/total*100))
+   if(frame%15===0)options.onProgress(10+Math.round(frame/total*(native?89:69)))
   }
   video.close()
   await output.finalize()
-  if(!target.buffer||target.buffer.byteLength<1024)throw Error('The MP4 encoder returned an empty file.')
+  options.signal.throwIfAborted()
+  if(!target.buffer||target.buffer.byteLength<1024)throw Error('The video encoder returned an empty file.')
+  if (!native) {
+   options.onProgress(80)
+   const {convertLyricWebM}=await import('./lyricsMp4Fallback')
+   const bytes=await convertLyricWebM(new Uint8Array(target.buffer),options.signal,options.onProgress)
+   options.onProgress(100)
+   return new Blob([bytes],{type:'video/mp4'})
+  }
   options.onProgress(100)
   return new Blob([target.buffer],{type:'video/mp4'})
- }catch(error){try{video.close();audio.close()}catch{};throw error}
+ }catch(error){await output.cancel().catch(()=>{});throw error}
+ finally{options.signal.removeEventListener('abort',cancel)}
 }

@@ -100,7 +100,14 @@ const origin=new URL(configured).origin
 if(!['http:','https:'].includes(new URL(origin).protocol))throw new Error('VITE_SITE_URL must be HTTP or HTTPS.')
 if(process.env.VERCEL&&!origin.startsWith('https:'))throw new Error('Set VITE_SITE_URL to your production HTTPS domain.')
 await mkdir('.build',{recursive:true})
-await build({entryPoints:['scripts/prerender.tsx'],outfile:'.build/prerender.mjs',bundle:true,platform:'node',format:'esm',packages:'external',jsx:'automatic',define:{'import.meta.env':JSON.stringify({VITE_SITE_URL:origin,VITE_SUPPORT_EMAIL:process.env.VITE_SUPPORT_EMAIL||'',VITE_SUPPORT_EMAIL_ENABLED:process.env.VITE_SUPPORT_EMAIL_ENABLED||'',VITE_AUDIXO_TURNSTILE_SITE_KEY:process.env.VITE_AUDIXO_TURNSTILE_SITE_KEY||''})}})
+// Vite's worker and asset URL imports are only meaningful in the live browser.
+const browserOnlyEncoder={name:'browser-only-lyric-encoder',setup(builder){
+ builder.onResolve({filter:/^\.\/lyricsMp4Fallback$/},args=>({path:args.path,namespace:'browser-only-lyric-encoder'}))
+ builder.onLoad({filter:/.*/,namespace:'browser-only-lyric-encoder'},()=>({
+  contents:"export const convertLyricWebM = () => { throw Error('Lyric video encoding requires a browser.') }",loader:'js'
+ }))
+}}
+await build({plugins:[browserOnlyEncoder],entryPoints:['scripts/prerender.tsx'],outfile:'.build/prerender.mjs',bundle:true,platform:'node',format:'esm',packages:'external',jsx:'automatic',define:{'import.meta.env':JSON.stringify({VITE_SITE_URL:origin,VITE_SUPPORT_EMAIL:process.env.VITE_SUPPORT_EMAIL||'',VITE_SUPPORT_EMAIL_ENABLED:process.env.VITE_SUPPORT_EMAIL_ENABLED||'',VITE_AUDIXO_TURNSTILE_SITE_KEY:process.env.VITE_AUDIXO_TURNSTILE_SITE_KEY||''})}})
 const {pageRoutes,pageHtml,blogs,faqs,audioTools,DEMO_TRACKS,mp3References,getMp3Reference}=await import(path.resolve('.build/prerender.mjs'))
 function renderPage(route){
  try{
@@ -131,7 +138,6 @@ const base=await readFile('dist/index.html','utf8'),escape=s=>String(s).replace(
 const pages={
  '/changelog':['AUDIXO Changelog — AUDIXO Timeline','Explore AUDIXO from its historical V22 starting marker through documented Studio milestones up to V92.'],
  '/pricing':['AUDIXO Pricing — Completely Free Audio Studio','AUDIXO is free to use without an account, purchase or audio-studio subscription. See the clear, no-paywall pricing comparison.'],
- '/nexivo':['Nexivo — Parent Company of AUDIXO','Learn about Nexivo, the entrepreneurial company backing Audixo Studio and investing in useful digital tools, SEO and lead discovery.'],
  '/tools/recorder':['Audixo Audio Recorder — Record and Edit Audio Online','Record microphone audio in your browser, pause and resume, preview the recording and open it in Audixo Studio.'],
  '/':['AUDIXO — Free Online Audio Studio & Audio Editor','Free online audio editor for trimming, recording, vocal separation, echo, pitch and MP3/WAV export. No account or subscription required.'],
  '/features':['Audixo Features — Trim, Record, Stems, Effects & Export','Explore direct audio trimming, AI stem separation, vocal effects, creative presets and MP3 export.'],
@@ -147,7 +153,7 @@ const pages={
  '/terms':['Terms of Use','Terms for Audixo audio editing, microphone recording, AI separation, export and local Library.'],
  '/editor':['Audixo Studio — Full Audio Editor, Mixer & Export','Trim with integrated clip handles, remove middle sections, mix tracks and export your audio.'],
  '/library':['Your Audio Library','Listen to, reopen, export and manage your saved AUDIXO audio mixes in the Library on this browser profile.'],
- '/tools/social-video-downloader':['MP3 & MP4 Downloader | AUDIXO','Convert authorized public YouTube videos and Instagram Reels to 320 kbps MP3 or source-quality MP4. Save without leaving AUDIXO.'],
+ '/tools/social-video-downloader':['MP3 & MP4 Downloader | AUDIXO','Convert authorized public YouTube videos and Instagram Reels to configurable MP3 or source-quality MP4. Save without leaving AUDIXO.'],
  '/tools/lyrics-video-maker':['AUDIXO Lyrics Video Maker — Roman Lyrics to MP4','Create a synchronized Roman lyrics video from uploaded audio. AI draft or LRC timing, editable lyrics, animated word highlighting and MP4 export.'],
  '/tools/vocals':['Audixo Vocal Extractor — Voice, Music, Drums & Bass','Separate vocals, drums, bass and other instruments into individual audio tracks. Mix, mute, trim and apply vocal effects.'],
  '/tools/trim-audio':['Audixo Trim Audio — Free Online Audio Cutter','Trim MP3 or WAV using drag handles and exact timestamps, add fades and export audio in your browser.'],
@@ -170,10 +176,9 @@ const seoBlogDescriptions={
 const originalError=console.error;console.error=(...args)=>{if(String(args[0]).includes('useLayoutEffect does nothing on the server'))return;originalError(...args)}
 for(const route of paths){
  const article=blogs.find(b=>route==='/blog/'+b.slug),reference=getMp3Reference(route),[title,description]=article?[(seoBlogTitles[article.slug]||article.title),(seoBlogDescriptions[article.slug]||article.excerpt)]:reference?[reference.title,reference.description]:pages[route],url=origin+route
- const publisher={'@type':'Organization',name:'Audixo Studio',url:origin,parentOrganization:{'@type':'Organization',name:'Nexivo'}}
+ const publisher={'@type':'Organization',name:'Audixo Studio',url:origin}
  const website={'@type':'WebSite',name:'AUDIXO',url:origin+'/'}
- const schema=route==='/nexivo'?{'@context':'https://schema.org','@type':'Organization',name:'Nexivo',url,description}
- :reference?{'@context':'https://schema.org','@type':'WebPage',name:title,description,url,inLanguage:'en',isAccessibleForFree:true,isPartOf:website,publisher}
+ const schema=reference?{'@context':'https://schema.org','@type':'WebPage',name:title,description,url,inLanguage:'en',isAccessibleForFree:true,isPartOf:website,publisher}
  :article?{'@context':'https://schema.org','@type':'BlogPosting',headline:title,description,url,datePublished:article.date||undefined,publisher,mainEntityOfPage:url}
  :route==='/faq'?{'@context':'https://schema.org','@type':'FAQPage',url,mainEntity:faqs.map(([q,a])=>({'@type':'Question',name:q,acceptedAnswer:{'@type':'Answer',text:a}}))}
  :route==='/'||route==='/editor'||route.startsWith('/tools/')||route.startsWith('/tool/')?{'@context':'https://schema.org','@type':'SoftwareApplication',name:'AUDIXO',applicationCategory:'MultimediaApplication',operatingSystem:'Web browser',url,description,publisher}
@@ -184,7 +189,7 @@ for(const route of paths){
  // Strip generic home-only metadata from the Vite shell first. Every pre-rendered
  // route gets one canonical, one OG set and one Twitter set rather than duplicates.
  const websiteIdentity={'@context':'https://schema.org','@type':'WebSite','@id':origin+'/#website',name:domain.siteName,alternateName:['Audixo',domain.alternateName,domain.hostname],url:origin+'/',description:'Free browser-based audio editor, recorder, vocal extractor and sound tools. No subscription required.',publisher:{'@id':origin+'/#organization'},inLanguage:'en'}
- const organizationIdentity={'@context':'https://schema.org','@type':'Organization','@id':origin+'/#organization',name:'AUDIXO Studio',alternateName:'AUDIXO',url:origin+'/',logo:{'@type':'ImageObject',url:origin+'/favicon.png',contentUrl:origin+'/favicon.png',width:256,height:256},parentOrganization:{'@type':'Organization',name:'Nexivo'}}
+ const organizationIdentity={'@context':'https://schema.org','@type':'Organization','@id':origin+'/#organization',name:'AUDIXO Studio',alternateName:'AUDIXO',url:origin+'/',logo:{'@type':'ImageObject',url:origin+'/favicon.png',contentUrl:origin+'/favicon.png',width:256,height:256}}
  const tagsWithIdentity=route==='/'?tags.replace('<script id="page-schema"','<script id="site-identity-schema" type="application/ld+json">'+JSON.stringify(websiteIdentity).replace(/</g,'\\u003c')+'</script><script id="organization-identity-schema" type="application/ld+json">'+JSON.stringify(organizationIdentity).replace(/</g,'\\u003c')+'</script><script id="page-schema"'):tags
  const head=base
   .replace(/<title>[\s\S]*?<\/title>/,'')

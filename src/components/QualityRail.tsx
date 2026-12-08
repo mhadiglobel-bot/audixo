@@ -1,9 +1,8 @@
-/** AUDIXO Social Downloader: source-backed, animated quality rails.
- * Selection is a visual snap point; converted MP3 exports always target 320 kbps.
- * Video selections are available source heights, never invented resolutions.
- */
+/** Source-backed, animated downloader quality controls. */
 import type {CSSProperties, KeyboardEvent as ReactKeyboardEvent} from 'react'
 export const bitrateSteps=[64,128,192,256,320] as const
+export const defaultVideoHeight='1080'
+const supportedVideoHeights=[144,240,360,480,720,1080,1440,2160,4320]
 export type Mp3Bitrate=(typeof bitrateSteps)[number]
 export type AvailableVideoQuality={value:string;label:string}
 export function confirmedVideoOptions(available:AvailableVideoQuality[]):AvailableVideoQuality[]{
@@ -19,38 +18,41 @@ export function confirmedVideoOptions(available:AvailableVideoQuality[]):Availab
 }
 export function highestConfirmedQuality(available:AvailableVideoQuality[]):string{return confirmedVideoOptions(available).at(-1)?.value||''}
 export function isSelectableVideoTarget(value:string,available:AvailableVideoQuality[]):boolean{return confirmedVideoOptions(available).some(o=>o.value===value)}
+export function matchVideoQuality(requested:string,available:AvailableVideoQuality[]):string{
+ const options=confirmedVideoOptions(available),target=Number(requested)
+ if(!Number.isFinite(target)||!requested)return options.at(-1)?.value||''
+ return options.reduce((best,current)=>Math.abs(Number(current.value)-target)<Math.abs(Number(best.value)-target)?current:best,options[0]||{value:'',label:''}).value
+}
 
-function SnapRail({labels,index,onIndex,disabled,ariaLabel,valueText}:{labels:string[];index:number;onIndex:(n:number)=>void;disabled:boolean;ariaLabel:string;valueText:string}){
+function SnapRail({labels,index,onIndex,disabled,ariaLabel}:{labels:string[];index:number;onIndex:(n:number)=>void;disabled:boolean;ariaLabel:string}){
  const maximum=Math.max(0,labels.length-1),selected=Math.max(0,Math.min(maximum,index))
- const percent=maximum?selected/maximum*100:labels.length?100:0
+ const percent=maximum?selected/maximum*100:100
  const style={'--ax106-pos':percent+'%'} as CSSProperties
- return <div className="ax106-snap" data-edge={selected===0&&maximum?'start':selected===maximum?'end':'middle'} style={style}>
+ return <div className="ax106-snap" style={style}>
   <div className="ax106-snap-track">
    <div className="ax106-snap-fill" aria-hidden="true"/>
-   {labels.map((label,i)=><i aria-hidden="true" className={'ax106-snap-marker'+(i===selected?' active':'')} key={label} style={{left:(maximum?i/maximum*100:100)+'%'}} title={label}/>)}
+   {labels.map((label,i)=>i>0&&i<maximum&&<i aria-hidden="true" className="ax106-snap-marker" key={label} style={{left:(i/maximum*100)+'%'}}/>)}
    <span className="ax106-snap-thumb" aria-hidden="true"/>
-   <output className="ax106-snap-value" aria-hidden="true">{labels[selected]}</output>
-   <input type="range" min="0" max={maximum} step="1" value={selected} disabled={disabled||!labels.length} aria-label={ariaLabel} aria-valuetext={valueText} onChange={event=>onIndex(Number(event.target.value))}/>
+   <input type="range" min="0" max={maximum} step="1" value={selected} disabled={disabled||!maximum} aria-label={ariaLabel} aria-valuetext={labels[selected]} onChange={event=>onIndex(Number(event.target.value))}/>
   </div>
  </div>
 }
 export function Mp3QualityRail({bitrate,onChange,duration,disabled=false,sourceIsDirect=false}:{bitrate:Mp3Bitrate;onChange:(value:Mp3Bitrate)=>void;duration:number;disabled?:boolean;sourceIsDirect?:boolean}){
  const selected=Math.max(0,bitrateSteps.indexOf(bitrate))
- return <section className="ax82-quality ax106-quality" aria-label="MP3 audio quality">
-  <header><div><small>MP3 AUDIO</small><h3>Audio quality</h3><p>Drag the point or use the arrow keys to explore quality markers.</p></div></header>
-  <SnapRail labels={bitrateSteps.map(b=>b+' kbps')} index={selected} onIndex={i=>onChange(bitrateSteps[i])} disabled={disabled} ariaLabel="MP3 bitrate preview position" valueText={bitrateSteps[selected]+' kbps marker; export stays at 320 kbps'}/>
-  <footer className="ax106-foot"><span>{sourceIsDirect?'Direct MP3: original source bitrate preserved.':'MP3 conversion always exports at 320 kbps.'}</span>{!sourceIsDirect&&duration>0&&<small>Estimated size · {(duration*320/8192).toFixed(1)} MB</small>}</footer>
+ return <section className="ax82-quality ax106-quality" aria-label="MP3 bitrate">
+  <output className="ax106-snap-value">{sourceIsDirect?'Original bitrate':bitrateSteps[selected]+' kbps'}</output>
+  {!sourceIsDirect&&<SnapRail labels={bitrateSteps.map(b=>b+' kbps')} index={selected} onIndex={i=>onChange(bitrateSteps[i])} disabled={disabled} ariaLabel="MP3 bitrate"/>}
+  <footer className="ax106-foot"><span>{sourceIsDirect?'Direct MP3 files are saved without re-encoding.':'64–320 kbps · Lower bitrate makes smaller files.'}</span>{!sourceIsDirect&&duration>0&&<small>Estimated size · {(duration*bitrate/8000).toFixed(1)} MB</small>}</footer>
  </section>
 }
 export function VideoQualityRail({quality,onChange,available,analyzed,disabled=false,originalOnly=false}:{quality:string;onChange:(value:string)=>void;available:AvailableVideoQuality[];analyzed:boolean;disabled?:boolean;originalOnly?:boolean}){
- const options=confirmedVideoOptions(available)
+ const options=analyzed?confirmedVideoOptions(available):supportedVideoHeights.map(height=>({value:String(height),label:height+'p'}))
  const selected=Math.max(0,options.findIndex(option=>option.value===quality))
  const maximum=options.at(-1)?.value||''
- return <section className="ax82-quality ax106-quality" aria-label="MP4 quality selector">
-  <header><div><small>MP4 VIDEO</small><h3>Video resolution</h3><p>{originalOnly?'Direct and local MP4 files retain their original resolution.':'Available source resolutions only. No invented upscaling.'}</p></div></header>
-  {options.length?<SnapRail labels={options.map(option=>option.label)} index={selected} onIndex={i=>onChange(options[i].value)} disabled={disabled||originalOnly||options.length===1} ariaLabel="MP4 source resolution" valueText={'Selected '+options[selected].label+', maximum available '+maximum+'p'}/>
-   :<div className="ax106-empty" role="status">{analyzed?'No downloadable source video resolution was confirmed.':'Analyze a video to reveal its available resolutions.'}</div>}
-  <footer className="ax106-foot">{options.length?<span><strong>Maximum video quality:</strong> {maximum}p{originalOnly?' · original file only':''}</span>:<span>Video quality will appear after analysis.</span>}</footer>
+ return <section className="ax82-quality ax106-quality" aria-label="MP4 resolution">
+  {options.length?<><output className="ax106-snap-value">{options[selected].label}</output><SnapRail labels={options.map(option=>option.label)} index={selected} onIndex={i=>onChange(options[i].value)} disabled={disabled||originalOnly} ariaLabel={analyzed?'MP4 source resolution':'MP4 quality preference'}/></>
+   :<div className="ax106-empty" role="status">No downloadable source video resolution was confirmed.</div>}
+  <footer className="ax106-foot">{analyzed?(options.length?<span>Source range: <strong>{options[0].label}{options.length>1?'–'+maximum+'p':''}</strong>{originalOnly?' · original file only':''}</span>:null):<span>Tool range: <strong>144p–4320p</strong> · Analyze a link to confirm available qualities.</span>}</footer>
  </section>
 }
 

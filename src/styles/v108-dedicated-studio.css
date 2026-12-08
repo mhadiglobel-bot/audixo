@@ -81,3 +81,29 @@
 @media(max-width:440px){
  .ax98-quick-page .ax108-compare-stage .ax69-transport-main{grid-template-columns:34px minmax(45px,1fr) 30px minmax(48px,60px)!important;gap:5px!important}
 }
+.ax98-quick-page .ax108-preview-tag{justify-self:end;min-width:0;color:#147354;background:#e2f8ee;border:1px solid #bee9d6;border-radius:999px;padding:5px 7px;font-size:9px;font-weight:800;letter-spacing:.04em;white-space:nowrap}
+.ax98-quick-page .ax108-live-preview .ax69-player-error{padding:4px 8px 0;color:#4e4975}
+/* Clip each colored state to its control, not the settings panel's corners. */
+.v13-quick-page.ax98-quick-page .ax97-workbench .ax27-control-dock .v13-slider.ax108-slider,
+.v13-quick-page.ax98-quick-page .ax97-workbench .ax27-control-dock .v13-slider.ax108-slider.is-active{
+ background:transparent!important;box-shadow:none!important;border-radius:0!important;border-color:#e5e4f0!important
+}
+.ax98-quick-page .ax108-fades .ax100-setting-row{margin-bottom:4px}
+.ax98-quick-page .ax27-control-dock .ax102-switch{border-radius:999px!important;padding:4px 7px!important;min-height:32px!important;gap:6px!important;background:#fff!important;box-shadow:none!important}
+.ax98-quick-page .ax27-control-dock .ax102-switch .ax102-switch-track{width:34px!important;height:19px!important;flex:0 0 34px!important;border-radius:999px!important;background:#dbe2ed!important;overflow:hidden!important;box-shadow:none!important}
+.ax98-quick-page .ax27-control-dock .ax102-switch .ax102-switch-track i{width:13px!important;height:13px!important;top:3px!important;left:3px!important;border-radius:50%!important;box-shadow:0 1px 3px #34275b35!important;transform:translateX(0)!important}
+.ax98-quick-page .ax27-control-dock .ax102-switch.is-on .ax102-switch-track{background:linear-gradient(100deg,#02ac89,#08aeca 55%,#8154ed)!important}
+.ax98-quick-page .ax27-control-dock .ax102-switch.is-on .ax102-switch-track i{transform:translateX(15px)!important}
+.ax98-quick-page .ax27-control-dock .ax100-segmented{overflow:hidden!important;isolation:isolate;border-radius:999px!important}
+.ax98-quick-page .ax27-control-dock .ax100-segmented::before{width:calc((100% - 8px)/var(--ax100-option-count,3))!important;box-shadow:none!important;inset-inline-start:4px}
+.ax98-quick-page .ax108-compare-stage .ax69-transport-main{border:1px solid #e0def0!important;border-radius:999px!important;background:#f6f6fb!important;padding:5px 7px!important;min-height:48px}
+.ax98-quick-page .ax108-compare-stage .ax69-play{border-radius:50%!important;background:#26345d!important;color:#fff!important;box-shadow:none!important}
+.ax98-quick-page .ax108-compare-stage .ax69-transport-edited .ax69-play{background:#6c3cc7!important}
+.ax98-quick-page .ax108-compare-stage .ax69-transport-meter input[type=range]{
+ appearance:none!important;-webkit-appearance:none!important;height:18px!important;
+ background:linear-gradient(90deg,#13dea0,#11cbe8 34%,#8a57ed 67%,#e93ab7) left center / var(--ax69-progress,0%) 5px no-repeat,linear-gradient(#dcdfee,#dcdfee) left center / 100% 5px no-repeat!important;
+}
+.ax98-quick-page .ax108-compare-stage .ax69-transport-meter input::-webkit-slider-runnable-track{background:transparent!important;height:5px!important}
+.ax98-quick-page .ax108-compare-stage .ax69-transport-meter input::-moz-range-track{background:transparent!important;height:5px!important}
+.ax98-quick-page .ax108-compare-stage .ax69-transport-meter input::-webkit-slider-thumb{appearance:none!important;width:14px!important;height:14px!important;border-radius:50%!important;border:2px solid #fff!important;box-shadow:0 0 0 1px #7853d4!important;background:#8257ef!important;margin-top:-4.5px!important}
+.ax98-quick-page .ax108-compare-stage .ax69-transport-meter input::-moz-range-thumb{width:10px!important;height:10px!important;border-radius:50%!important;border:2px solid #fff!important;box-shadow:0 0 0 1px #7853d4!important;background:#8257ef!important}

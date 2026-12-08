@@ -147,7 +147,7 @@ const pages={
  '/terms':['Terms of Use','Terms for Audixo audio editing, microphone recording, AI separation, export and local Library.'],
  '/editor':['Audixo Studio — Full Audio Editor, Mixer & Export','Trim with integrated clip handles, remove middle sections, mix tracks and export your audio.'],
  '/library':['Your Audio Library','Listen to, reopen, export and manage your saved AUDIXO audio mixes in the Library on this browser profile.'],
- '/tools/social-video-downloader':['Social Video Downloader — MP3/MP4 | AUDIXO','Convert authorized public YouTube videos and Instagram Reels to 320 kbps MP3 or source-quality MP4. Save without leaving AUDIXO.'],
+ '/tools/social-video-downloader':['MP3 & MP4 Downloader | AUDIXO','Convert authorized public YouTube videos and Instagram Reels to 320 kbps MP3 or source-quality MP4. Save without leaving AUDIXO.'],
  '/tools/lyrics-video-maker':['AUDIXO Lyrics Video Maker — Roman Lyrics to MP4','Create a synchronized Roman lyrics video from uploaded audio. AI draft or LRC timing, editable lyrics, animated word highlighting and MP4 export.'],
  '/tools/vocals':['Audixo Vocal Extractor — Voice, Music, Drums & Bass','Separate vocals, drums, bass and other instruments into individual audio tracks. Mix, mute, trim and apply vocal effects.'],
  '/tools/trim-audio':['Audixo Trim Audio — Free Online Audio Cutter','Trim MP3 or WAV using drag handles and exact timestamps, add fades and export audio in your browser.'],

@@ -32,6 +32,7 @@ import './styles/v101-premium-polish.css'
 import './styles/v102-editor-nexivo.css'
 import './styles/mp3-reference-seo.css'
 import './styles/social-quality-progress.css'
+import './styles/v108-dedicated-studio.css'
 
 document.documentElement.classList.add('audixo-light')
 ReactDOM.createRoot(document.getElementById('root')!).render(

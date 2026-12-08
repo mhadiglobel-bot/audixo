@@ -25,7 +25,7 @@ export const productTools: ProductTool[] = [
   {id:'lyrics-video',name:'Lyrics Video Maker',route:'/tools/lyrics-video-maker',short:'Turn an audio recording into a synchronized lyric video with editable Roman text and MP4 export.',group:'Create',icon:'♫',bullets:['Timed lyrics with AI draft or LRC import','Roman text + word highlighting','Landscape and portrait MP4 export']},
   {
     id: 'youtube-mp3',
-    name: 'Social Video Downloader',
+    name: 'MP3 & MP4 Downloader',
     route: '/tools/social-video-downloader',
     short: 'Convert permitted public YouTube videos and Instagram Reels into MP3 audio or MP4 video.',
     group: 'Convert',

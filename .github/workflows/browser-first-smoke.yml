@@ -1,7 +1,7 @@
 name: Browser-first audio and direct media smoke
 on:
   push:
-    branches: [feat/browser-first-audio-and-download-20261208, fix/social-quality-progress-20261208]
+    branches: [feat/browser-first-audio-and-download-20261208, fix/social-quality-progress-20261208, fix/social-download-save-fluid-ui-20261208]
   workflow_dispatch:
 jobs:
   browser:

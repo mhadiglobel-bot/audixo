@@ -1,0 +1,34 @@
+/* AUDIXO Social Downloader only: minimal snap rails and honest transfer status. */
+.ax39-converter .ax106-quality {min-width:0;padding:24px 25px 21px;border-radius:25px}
+.ax39-converter .ax106-quality header h3 {margin:5px 0!important;font-size:clamp(23px,3.5vw,33px);font-weight:900;letter-spacing:-.035em}
+.ax39-converter .ax106-quality header p {margin:4px 0 0;font-size:12px;line-height:1.5;color:#75829b}
+.ax39-converter .ax106-snap {position:relative;min-width:0;padding:62px 15px 18px;margin:10px 0 1px}
+.ax39-converter .ax106-snap-track {position:relative;height:9px;border-radius:999px;background:#dfe7f2;box-shadow:inset 0 2px 3px #24466f12}
+.ax39-converter .ax106-snap-fill {position:absolute;top:0;left:0;bottom:0;width:var(--ax106-pos);border-radius:999px;background:linear-gradient(90deg,#16d7b1,#23cce7,#8563ed,#ee73ca);background-size:180% 100%;transition:width .32s cubic-bezier(.18,.8,.22,1),background-position .32s}
+.ax39-converter .ax106-snap-marker {position:absolute;top:50%;width:9px;height:9px;border:2px solid #fff;background:#aab8d2;border-radius:999px;transform:translate(-50%,-50%);box-shadow:0 1px 3px #223e6730;pointer-events:none;transition:background .25s,scale .25s}
+.ax39-converter .ax106-snap-marker.active {background:#8766e7;scale:1.32}
+.ax39-converter .ax106-snap-thumb {position:absolute;z-index:2;top:50%;left:var(--ax106-pos);width:27px;height:27px;transform:translate(-50%,-50%);background:#fff;border:3px solid #9161ed;border-radius:50%;box-shadow:0 5px 15px #6c61a53d,0 0 0 4px #fff9;pointer-events:none;transition:left .32s cubic-bezier(.18,.8,.22,1),box-shadow .22s}
+.ax39-converter .ax106-snap-value {position:absolute;left:var(--ax106-pos);bottom:calc(100% + 23px);transform:translateX(-50%);background:#fff;color:#6448bb;border:1px solid #dfd7f7;border-radius:999px;min-width:75px;text-align:center;padding:7px 12px;font-size:13px;font-weight:900;white-space:nowrap;box-shadow:0 5px 14px #392b8214;pointer-events:none;transition:left .32s cubic-bezier(.18,.8,.22,1)}
+.ax39-converter .ax106-snap[data-edge="start"] .ax106-snap-value {transform:translateX(-13%)}
+.ax39-converter .ax106-snap[data-edge="end"] .ax106-snap-value {transform:translateX(-88%)}
+.ax39-converter .ax106-snap-track input[type="range"] {position:absolute;z-index:4;top:50%;left:-15px;width:calc(100% + 30px);height:48px;transform:translateY(-50%);margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
+.ax39-converter .ax106-snap-track:focus-within .ax106-snap-thumb {box-shadow:0 0 0 5px #8f66ec42,0 6px 15px #6c61a53d}
+.ax39-converter .ax106-snap-track input:disabled {cursor:not-allowed}
+.ax39-converter .ax106-snap:has(input:disabled) .ax106-snap-thumb {border-color:#a9bad4}
+.ax39-converter .ax106-foot {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:13px;color:#6a7893;font-size:12px;font-weight:750}
+.ax39-converter .ax106-foot strong {color:#293e62}
+.ax39-converter .ax106-foot small {color:#8765be;font-size:11px;font-weight:800}
+.ax39-converter .ax106-empty {min-height:83px;display:grid;place-items:center;text-align:center;color:#7685a1;font-size:12px;font-weight:750}
+.ax39-converter .ax106-transfer {margin:15px 0 8px;padding:16px 19px;background:linear-gradient(130deg,#fafffe,#f7f9ff,#faf5ff);border:1px solid #dbe8f6;border-radius:21px;box-shadow:0 8px 24px #243c660d;min-width:0}
+.ax39-converter .ax106-transfer-head {display:flex;gap:14px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.ax39-converter .ax106-transfer-head strong {font-size:13px;font-weight:900;color:#253959;overflow-wrap:anywhere}
+.ax39-converter .ax106-transfer-head button {border:1px solid #d4dff1;background:#fff;border-radius:999px;min-height:34px;padding:6px 13px;color:#6753a7;font:800 12px inherit;cursor:pointer}
+.ax39-converter .ax106-transfer-bar {position:relative;height:12px;overflow:hidden;border-radius:999px;background:#e4eaf4;box-shadow:inset 0 2px 4px #344d7520}
+.ax39-converter .ax106-transfer-fill {position:absolute;inset:0 auto 0 0;width:var(--ax106-progress,0%);border-radius:999px;background:linear-gradient(105deg,#0ad8a8,#24cce2,#9262f1,#f063c0);background-size:200% 100%;transition:width .24s ease;animation:ax106-hue 2.4s linear infinite}
+.ax39-converter .ax106-transfer-bar.indeterminate .ax106-transfer-fill {width:38%;animation:ax106-sweep 1.7s ease-in-out infinite}
+.ax39-converter .ax106-transfer-meta {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:10px;color:#64748e;font-size:11px;line-height:1.5;font-weight:750}
+.ax39-converter .ax106-transfer-meta b {font-size:12px;color:#684bc2;white-space:nowrap}
+@keyframes ax106-sweep {0%{transform:translateX(-105%)}100%{transform:translateX(285%)}}
+@keyframes ax106-hue {0%{background-position:0 50%}100%{background-position:100% 50%}}
+@media(max-width:680px){.ax39-converter .ax106-quality{padding:17px 15px}.ax39-converter .ax106-snap{padding:62px 10px 17px}.ax39-converter .ax106-snap-value{font-size:12px;padding:6px 9px;min-width:66px}.ax39-converter .ax106-transfer{padding:14px}.ax39-converter .ax106-quality header p{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.ax39-converter .ax106-snap-fill,.ax39-converter .ax106-snap-thumb,.ax39-converter .ax106-snap-value {transition:none!important}.ax39-converter .ax106-transfer-fill{animation:none!important}}

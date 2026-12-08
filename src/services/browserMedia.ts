@@ -1,4 +1,5 @@
 import {MediaServiceError,outputName,type DirectStream,type MediaKind} from './media'
+import {parseDirectMediaLink} from './directMediaUrl'
 
 export type Progress={stage:string;percent?:number;bytes?:number}
 export type LocalInfo={file:File;title:string;duration:number;height:number;mimeType:string;qualities:{value:string;label:string}[];audioAvailable:boolean}
@@ -37,8 +38,8 @@ export function downloadOriginalMp4(local:LocalInfo){
  triggerBlobDownload(local.file,outputName(local.title,'mp4'))
 }
 function safeDirect(stream:DirectStream){
- try{const u=new URL(stream.url);return u.protocol==='https:'&&u.pathname.startsWith('/videoplayback')&&(u.hostname==='googlevideo.com'||u.hostname.endsWith('.googlevideo.com'))&&!u.username&&!u.password&&!u.port}
- catch{return false}
+ const direct=parseDirectMediaLink(stream.url)
+ return !!direct&&((direct.kind==='mp4'&&stream.kind==='mp4')||(direct.kind==='mp3'&&stream.kind==='audio'))
 }
 function validatePayload(chunk:Uint8Array,mime:string,kind:MediaKind){
  if(chunk.length<12)return
@@ -114,4 +115,97 @@ export async function encodeMp3Local(blob:Blob,kbps:number,signal:AbortSignal,on
   worker.postMessage({type:'encode',channels,sampleRate:buffer.sampleRate,kbps},channels.map(c=>c.buffer))
   if(signal.aborted)cancel()
  })
+}
+
+/** Read public, directly addressable MP4 metadata on the user's device.
+ * This cannot extract a YouTube or Instagram watch-page URL.
+ */
+export async function inspectDirectMedia(link:{url:string;filename:string;kind:'mp3'|'mp4';mimeType:string},signal?:AbortSignal):Promise<{duration:number;qualities:{value:string;label:string}[]}>{
+ if(link.kind==='mp3')return {duration:0,qualities:[]}
+ return new Promise((resolve,reject)=>{
+  const video=document.createElement('video')
+  let done=false
+  const finish=(error?:Error)=>{
+   if(done)return;done=true
+   clearTimeout(timer);signal?.removeEventListener('abort',cancel)
+   const duration=Number.isFinite(video.duration)?video.duration:0
+   const height=video.videoHeight
+   video.pause();video.removeAttribute('src');video.load()
+   if(error)reject(error)
+   else if(height>0)resolve({duration,qualities:[{value:String(height),label:height+'p'}]})
+   else reject(new MediaServiceError('The source resolution could not be verified.','UNSUPPORTED_FILE'))
+  }
+  const cancel=()=>finish(new DOMException('Cancelled','AbortError'))
+  const timer=setTimeout(()=>finish(new MediaServiceError('Your browser could not load this direct MP4 URL. Check its public access.','SOURCE_UNAVAILABLE')),12000)
+  video.preload='metadata'
+  video.onloadedmetadata=()=>finish()
+  video.onerror=()=>finish(new MediaServiceError('This direct MP4 is not playable by your browser.','UNSUPPORTED_FILE'))
+  signal?.addEventListener('abort',cancel,{once:true})
+  if(signal?.aborted){cancel();return}
+  video.src=link.url
+ })
+}
+
+/**
+ * Remote social conversion still happens on the AUDIXO Vercel media service.
+ * This reads its SAME-ORIGIN response in the browser to expose real transfer
+ * bytes. Never buffer an unbounded response in Chrome memory.
+ */
+export async function chooseServerSaveDestination(filename:string,kind:MediaKind):Promise<FileSystemFileHandle|null>{
+ const browser=window as Window&{showSaveFilePicker?:(options:unknown)=>Promise<FileSystemFileHandle>}
+ const picker=browser.showSaveFilePicker
+ if(!window.isSecureContext||typeof picker!=='function')return null
+ try{
+  return await browser.showSaveFilePicker!({suggestedName:filename,types:[{description:kind.toUpperCase()+' media',accept:{[kind==='mp3'?'audio/mpeg':'video/mp4']:[kind==='mp3'?'.mp3':'.mp4']}}]})
+ }catch(error){
+  if((error as Error)?.name==='AbortError')throw new DOMException('Cancelled','AbortError')
+  return null
+ }
+}
+
+export async function streamSameOriginMedia(href:string,kind:MediaKind,signal:AbortSignal,onProgress:(progress:Progress)=>void,saveHandle:FileSystemFileHandle|null=null):Promise<Blob|null>{
+ const parsed=new URL(href,window.location.origin)
+ if(parsed.origin!==window.location.origin||parsed.pathname!=='/api/media'||parsed.searchParams.get('action')!=='file'||!parsed.searchParams.get('token'))
+  throw new MediaServiceError('Refused an invalid or external media download link.','UNSAFE_SOURCE')
+ if(signal.aborted)throw new DOMException('Cancelled','AbortError')
+ onProgress({stage:'Connecting to AUDIXO media stream…'})
+ let response:Response
+ try{response=await fetch(parsed.toString(),{method:'GET',cache:'no-store',credentials:'same-origin',redirect:'error',signal})}
+ catch(error){if(signal.aborted)throw error;throw new MediaServiceError('The media stream is unavailable. Try again.','NETWORK_ERROR')}
+ if(!response.ok){
+  const details=await response.json().catch(()=>null) as {error?:string}|null
+  throw new MediaServiceError(details?.error||'The media source refused this download.','DOWNLOAD_FAILED',response.status)
+ }
+ const mime=(response.headers.get('content-type')||'').toLowerCase()
+ const expected=kind==='mp3'?'audio/mpeg':'video/mp4'
+ if(!mime.startsWith(expected)||!response.body)throw new MediaServiceError('The media endpoint did not return the requested '+kind.toUpperCase()+' file.','WRONG_FILE_TYPE')
+ const length=Number(response.headers.get('content-length')||0)
+ const limit=kind==='mp3'?mp3MemoryCap():mp4MemoryCap()
+ if(!saveHandle&&length>limit)throw new MediaServiceError('This file requires the browser native download path on this device.','STREAM_TOO_LARGE')
+ const reader=response.body.getReader()
+ const chunks:Uint8Array[]=[]
+ let writer:FileSystemWritableFileStream|null=null,bytes=0,lastUpdate=0
+ try{
+  if(saveHandle)writer=await saveHandle.createWritable()
+  for(;;){
+   if(signal.aborted)throw new DOMException('Cancelled','AbortError')
+   const {value,done}=await reader.read()
+   if(done)break
+   if(!value?.byteLength)continue
+   bytes+=value.byteLength
+   if(!writer&&bytes>limit)throw new MediaServiceError('This file requires the browser native download path on this device.','STREAM_TOO_LARGE')
+   if(writer)await writer.write(value)
+   else chunks.push(value)
+   const now=performance.now()
+   if(now-lastUpdate>90){
+    onProgress({stage:'Downloading '+kind.toUpperCase()+' to your device…',bytes,...(length>0?{percent:Math.min(99,Math.round(bytes/length*100))}:{})})
+    lastUpdate=now
+   }
+  }
+  if(bytes===0)throw new MediaServiceError('The media source returned an empty file.','SOURCE_UNAVAILABLE')
+  onProgress({stage:'Download complete',percent:100,bytes})
+  if(writer){await writer.close();writer=null;return null}
+  return new Blob(chunks as BlobPart[],{type:expected})
+ }catch(error){if(writer){try{await writer.abort()}catch{}}throw error}
+ finally{void reader.cancel().catch(()=>{})}
 }

@@ -190,7 +190,7 @@ export default function StemMixerStudio({stems,sourceName,onSave}:{stems:LocalSt
   <div className="ax78-stem-lanes" role="group" aria-label="Independent stem layers">
    {stems.map((stem,i)=>{const k=channels[i]||blank(i);const peaks=stem.peaks?.length?stem.peaks:Array.from({length:80},(_,n)=>.15+.5*Math.abs(Math.sin(n*5.17+i)))
     return <article key={i+'-'+stem.name} className={'ax78-stem-lane '+(selected===i?'is-selected ':'')+(k.enabled?'is-on':'is-off')} onClick={()=>setSelected(i)}>
-     <div className="ax78-lane-id"><span>{String(i+1).padStart(2,'0')}</span><div><strong>{stem.name}</strong><small>{i===1?'Instrumental bus':i>1&&i<5?'Independent instrument layer':'Source stem'}</small></div></div>
+     <div className="ax78-lane-id"><span>{String(i+1).padStart(2,'0')}</span><div><strong>{stem.name}</strong><small>{stem.mode==='quick'?'Estimated browser DSP view':i===1?'Instrumental bus':i>1&&i<5?'Independent instrument layer':'Source stem'}</small></div></div>
      <div className="ax78-lane-wave" aria-label={'Waveform overview for '+stem.name}>{peaks.map((peak,j)=><i key={j} style={{height:(12+clamp(peak,0,1)*82)+'%'}}/>)}</div>
      <div className="ax78-lane-actions">
       <button type="button" aria-pressed={k.enabled} className={k.enabled?'is-enabled':''} onClick={e=>{e.stopPropagation();patch(i,{enabled:!k.enabled})}}>{k.enabled?'On':'Muted'}</button>

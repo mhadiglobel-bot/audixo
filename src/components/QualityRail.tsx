@@ -1,65 +1,59 @@
-/** AUDIXO V59: user-facing MP3 targets and source-verified MP4 formats.
- * No assumed MP4 resolutions, no silent upscaling or file transcoding.
+/** AUDIXO Social Downloader: source-backed, animated quality rails.
+ * Selection is a visual snap point; converted MP3 exports always target 320 kbps.
+ * Video selections are available source heights, never invented resolutions.
  */
 import type {CSSProperties, KeyboardEvent as ReactKeyboardEvent} from 'react'
 export const bitrateSteps=[64,128,192,256,320] as const
 export type Mp3Bitrate=(typeof bitrateSteps)[number]
 export type AvailableVideoQuality={value:string;label:string}
-const officialVideoResolutions=['144','240','360','480','720','1080','1440','2160','4320'] as const
-const standardResolutions=new Set<string>(officialVideoResolutions)
-const validVideo=(value:string)=>standardResolutions.has(value)
 export function confirmedVideoOptions(available:AvailableVideoQuality[]):AvailableVideoQuality[]{
  if(!Array.isArray(available))return []
- const values=new Set<string>()
- for(const item of available){const value=String(item?.value||'').replace(/p$/i,'').trim();if(validVideo(value))values.add(value)}
- return [...values].sort((a,b)=>Number(a)-Number(b)).map(value=>({value,label:`${value}p`}))
+ const heights=new Set<number>()
+ for(const item of available){
+  const value=String(item?.value||'').replace(/p$/i,'').trim()
+  if(!/^\d{2,4}$/.test(value))continue
+  const height=Number(value)
+  if(Number.isInteger(height)&&height>=144&&height<=4320)heights.add(height)
+ }
+ return [...heights].sort((a,b)=>a-b).map(height=>({value:String(height),label:height+'p'}))
 }
-export function highestConfirmedQuality(available:AvailableVideoQuality[]){return confirmedVideoOptions(available).at(-1)?.value||''}
-
-/** AUDIXO quality controls: one elegant stepped rail for audio and video.
- * MP3 is a fixed 320 kbps output target, not a changeable slider.
- * MP4 shows standard resolution milestones; the range ends at the source maximum.
- * A selected resolution is an upper target: the extractor may use a lower available format.
- */
+export function highestConfirmedQuality(available:AvailableVideoQuality[]):string{return confirmedVideoOptions(available).at(-1)?.value||''}
 export function isSelectableVideoTarget(value:string,available:AvailableVideoQuality[]):boolean{return confirmedVideoOptions(available).some(o=>o.value===value)}
 
-/* V82: truthful output bitrate, source-verified video quality. */
-export function Mp3QualityRail({duration,disabled=false}:{bitrate:Mp3Bitrate;onChange:(v:Mp3Bitrate)=>void;duration:number;disabled?:boolean}){
- const [displayIndex,setDisplayIndex]=useState(4),progress=displayIndex*25
- return <section className="ax82-quality ax84-quality" aria-label="MP3 audio quality">
-  <header><div><small>MP3 AUDIO</small><h3>Audio quality <span>· 320 kbps export</span></h3><p>Move the selector to preview a bitrate position. The actual downloaded MP3 always encodes at 320 kbps.</p></div><b>MP3</b></header>
-  <div className="ax84-quality-scroll">
-   <div className="ax84-quality-inner" style={{'--ax84-steps':bitrateSteps.length} as CSSProperties}>
-    <div className="ax84-quality-markers" role="group" aria-label="MP3 preview bitrate points">
-     {bitrateSteps.map((bitrate,i)=><button key={bitrate} type="button" className={'ax84-quality-pill '+(i===displayIndex?'selected':'')} aria-pressed={i===displayIndex} disabled={disabled} onClick={()=>setDisplayIndex(i)}><strong>{bitrate}</strong><small>kbps</small></button>)}
-    </div>
-    <div className="ax82-rail ax84-quality-track" style={{'--ax82-progress':progress+'%'} as CSSProperties}>
-     <input type="range" min="0" max={bitrateSteps.length-1} step="1" value={displayIndex} disabled={disabled} aria-label="MP3 bitrate preview position; export remains 320 kbps" aria-valuetext={bitrateSteps[displayIndex]+' kbps preview, 320 kbps export'} onChange={e=>setDisplayIndex(Number(e.target.value))}/>
-    </div>
-   </div>
+function SnapRail({labels,index,onIndex,disabled,ariaLabel,valueText}:{labels:string[];index:number;onIndex:(n:number)=>void;disabled:boolean;ariaLabel:string;valueText:string}){
+ const maximum=Math.max(0,labels.length-1),selected=Math.max(0,Math.min(maximum,index))
+ const percent=maximum?selected/maximum*100:labels.length?100:0
+ const style={'--ax106-pos':percent+'%'} as CSSProperties
+ return <div className="ax106-snap" data-edge={selected===0&&maximum?'start':selected===maximum?'end':'middle'} style={style}>
+  <div className="ax106-snap-track">
+   <div className="ax106-snap-fill" aria-hidden="true"/>
+   {labels.map((label,i)=><i aria-hidden="true" className={'ax106-snap-marker'+(i===selected?' active':'')} key={label} style={{left:(maximum?i/maximum*100:100)+'%'}} title={label}/>)}
+   <span className="ax106-snap-thumb" aria-hidden="true"/>
+   <output className="ax106-snap-value" aria-hidden="true">{labels[selected]}</output>
+   <input type="range" min="0" max={maximum} step="1" value={selected} disabled={disabled||!labels.length} aria-label={ariaLabel} aria-valuetext={valueText} onChange={event=>onIndex(Number(event.target.value))}/>
   </div>
-  <footer><strong>Selected preview:</strong> {bitrateSteps[displayIndex]} kbps <span> · Actual MP3 export: <strong>320 kbps</strong></span>{duration>0&&<span> · Approx. {(duration*320/8192).toFixed(1)} MB</span>}</footer>
+ </div>
+}
+export function Mp3QualityRail({bitrate,onChange,duration,disabled=false,sourceIsDirect=false}:{bitrate:Mp3Bitrate;onChange:(value:Mp3Bitrate)=>void;duration:number;disabled?:boolean;sourceIsDirect?:boolean}){
+ const selected=Math.max(0,bitrateSteps.indexOf(bitrate))
+ return <section className="ax82-quality ax106-quality" aria-label="MP3 audio quality">
+  <header><div><small>MP3 AUDIO</small><h3>Audio quality</h3><p>Drag the point or use the arrow keys to explore quality markers.</p></div></header>
+  <SnapRail labels={bitrateSteps.map(b=>b+' kbps')} index={selected} onIndex={i=>onChange(bitrateSteps[i])} disabled={disabled} ariaLabel="MP3 bitrate preview position" valueText={bitrateSteps[selected]+' kbps marker; export stays at 320 kbps'}/>
+  <footer className="ax106-foot"><span>{sourceIsDirect?'Direct MP3: original source bitrate preserved.':'MP3 conversion always exports at 320 kbps.'}</span>{!sourceIsDirect&&duration>0&&<small>Estimated size · {(duration*320/8192).toFixed(1)} MB</small>}</footer>
  </section>
 }
-export function VideoQualityRail({quality,onChange,available,analyzed,disabled=false}:{quality:string;onChange:(v:string)=>void;available:AvailableVideoQuality[];analyzed:boolean;disabled?:boolean}){
- const options=confirmedVideoOptions(available),visible=options.length?options:officialVideoResolutions.map(value=>({value,label:value+'p'}))
- const max=options.length-1,selected=options.findIndex(o=>o.value===quality),pct=max>0?Math.max(0,selected)/max*100:0
- return <section className="ax82-quality ax84-quality" aria-label="MP4 quality selector">
-  <header><div><small>MP4 VIDEO</small><h3>Video resolution <span>· {quality?quality+'p':'source-verified'}</span></h3><p>{analyzed?'Only resolutions actually confirmed for this source can be selected.':'Analyze a video to unlock its available official resolutions.'}</p></div><b>MP4</b></header>
-  <div className="ax84-quality-scroll">
-   <div className="ax84-quality-inner" style={{'--ax84-steps':visible.length} as CSSProperties}>
-    <div className="ax84-quality-markers" role="group" aria-label="MP4 resolution points">
-     {visible.map((o,i)=><button key={o.value} type="button" className={'ax84-quality-pill '+(o.value===quality?'selected':'')} aria-pressed={o.value===quality} disabled={disabled||!options.length} onClick={()=>onChange(o.value)}><strong>{o.value}p</strong></button>)}
-    </div>
-    <div className="ax82-rail ax84-quality-track" style={{'--ax82-progress':pct+'%'} as CSSProperties}>
-     <input type="range" min="0" max={Math.max(0,max)} step="1" value={Math.max(0,selected)} disabled={disabled||max<=0} aria-label="MP4 resolution" aria-valuetext={quality?quality+'p selected': 'Analyze video to select resolution'} onChange={e=>onChange(options[Number(e.target.value)].value)}/>
-    </div>
-   </div>
-  </div>
-  <footer>{options.length?<><strong>Source maximum:</strong> {options[max]?.value}p · Quality labels represent confirmed formats.</>:<span>144p · 240p · 360p · 480p · 720p · 1080p · 1440p · 2160p · 4320p</span>}</footer>
-  {analyzed&&!options.length&&<p role="status">No standard MP4 resolution was confirmed for this source.</p>}
+export function VideoQualityRail({quality,onChange,available,analyzed,disabled=false,originalOnly=false}:{quality:string;onChange:(value:string)=>void;available:AvailableVideoQuality[];analyzed:boolean;disabled?:boolean;originalOnly?:boolean}){
+ const options=confirmedVideoOptions(available)
+ const selected=Math.max(0,options.findIndex(option=>option.value===quality))
+ const maximum=options.at(-1)?.value||''
+ return <section className="ax82-quality ax106-quality" aria-label="MP4 quality selector">
+  <header><div><small>MP4 VIDEO</small><h3>Video resolution</h3><p>{originalOnly?'Direct and local MP4 files retain their original resolution.':'Available source resolutions only. No invented upscaling.'}</p></div></header>
+  {options.length?<SnapRail labels={options.map(option=>option.label)} index={selected} onIndex={i=>onChange(options[i].value)} disabled={disabled||originalOnly||options.length===1} ariaLabel="MP4 source resolution" valueText={'Selected '+options[selected].label+', maximum available '+maximum+'p'}/>
+   :<div className="ax106-empty" role="status">{analyzed?'No downloadable source video resolution was confirmed.':'Analyze a video to reveal its available resolutions.'}</div>}
+  <footer className="ax106-foot">{options.length?<span><strong>Maximum video quality:</strong> {maximum}p{originalOnly?' · original file only':''}</span>:<span>Video quality will appear after analysis.</span>}</footer>
  </section>
 }
+
 /** AUDIXO V70 branded, accessible select menu. No operating-system blue menu. */
 import {useEffect,useId,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'

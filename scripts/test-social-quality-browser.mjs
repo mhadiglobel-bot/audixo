@@ -66,11 +66,52 @@ try{
  await page.getByRole('button',{name:/Download MP3 · 320 kbps/}).click()
  const downloaded=await saving
  assert(downloaded.suggestedFilename().endsWith('.mp3'))
+ const fileBytes=await fs.readFile(await downloaded.path())
+ assert.deepEqual(fileBytes,mp3,'Automatic browser download must contain the complete original media bytes')
  assert.equal(requestedBitrate,320,'Preview marker must not lower actual MP3 bitrate')
  const completed=page.getByRole('progressbar',{name:'Download progress'})
  await completed.waitFor({state:'visible',timeout:5000})
- assert.equal(await completed.getAttribute('aria-valuenow'),'100','Completed stream must show real 100%')
- console.log('SOCIAL QUALITY STREAM PASS: real analyze pending state, 180p cap, 144p snap, fixed 320k, stream download 100%')
+ assert.equal(await completed.getAttribute('aria-valuenow'),'99','A browser-triggered file save is not disk-confirmed: never show false 100%')
+ assert.equal(await page.getByText('Download complete',{exact:true}).count(),0,'Cannot falsely claim browser download complete')
+ const retryLink=page.getByRole('link',{name:/Save MP3 file/})
+ await retryLink.waitFor({state:'visible'})
+ const explicit=page.waitForEvent('download',{timeout:10000})
+ await retryLink.click()
+ const manual=await explicit
+ assert.deepEqual(await fs.readFile(await manual.path()),mp3,'Explicit Save file link must deliver valid downloaded bytes')
+ console.log('SOCIAL BROWSER SAVE VERIFIED: bytes identical, visible manual retry, no false 100%')
+
+ // Chrome desktop / File System Access path: 100% only after writable.close().
+ await page.evaluate(()=>{
+  window.__savedChunks=[]
+  window.__nativeSaveClosed=false
+  Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:async()=>({
+   createWritable:async()=>({
+    write:async value=>{window.__savedChunks.push(Array.from(new Uint8Array(value)))},
+    close:async()=>{window.__nativeSaveClosed=true},
+    abort:async()=>{window.__nativeSaveClosed=false}
+   })
+  })})
+ })
+ await page.getByRole('button',{name:/Download MP3 · 320 kbps/}).click()
+ await page.waitForFunction(()=>window.__nativeSaveClosed===true,{timeout:15000})
+ const verified=page.getByRole('progressbar',{name:'Download progress'})
+ await verified.waitFor({state:'visible',timeout:5000})
+ assert.equal(await verified.getAttribute('aria-valuenow'),'100')
+ assert.equal(await page.getByRole('link',{name:/Save MP3 file/}).count(),0)
+ const writerBytes=await page.evaluate(()=>window.__savedChunks.flat())
+ assert.deepEqual(Buffer.from(writerBytes),mp3,'Native writer must save the full valid media')
+ console.log('SOCIAL NATIVE FILE SAVED PASS: closed native writer, byte-perfect file, honest 100%')
+
+ // Visual regression: importer cannot inherit the 39x39 close/reset button.
+ const importBounds=await page.locator('.ax107-local-import').boundingBox()
+ assert(importBounds?.width>230&&importBounds.height>=42&&importBounds.height<90,'Local import button must be horizontal and touch-friendly: '+JSON.stringify(importBounds))
+ const snapHeight=await page.locator('.ax106-snap-track').evaluate(e=>parseFloat(getComputedStyle(e).height))
+ assert(snapHeight>=20,'Quality selection must have a thick, tactile pill rail, not a thin 9px line')
+ const formatMotion=await page.locator('.ax107-format-switch').evaluate(e=>getComputedStyle(e,'::before').animationName)
+ const downloadMotion=await page.locator('.ax107-download').evaluate(e=>getComputedStyle(e).animationName)
+ assert(formatMotion.includes('ax107Fluid')&&downloadMotion.includes('ax107Fluid'),'Fluid neon gradient must continuously animate on toggle and download CTA')
+ console.log('SOCIAL FLUID UI PASS: local import pill, thick rail, animated green/cyan/purple CTA and toggle')
  await page.setViewportSize({width:390,height:844})
  await page.waitForTimeout(150)
  const overflow=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,inner:window.innerWidth}))

@@ -1,7 +1,7 @@
 name: Browser-first audio and direct media smoke
 on:
   push:
-    branches: [feat/browser-first-audio-and-download-20261208]
+    branches: [feat/browser-first-audio-and-download-20261208, fix/social-quality-progress-20261208]
   workflow_dispatch:
 jobs:
   browser:
@@ -24,11 +24,14 @@ jobs:
           npm run preview -- --host 127.0.0.1 > preview.log 2>&1 &
       - name: Test real browser uploads, local DSP WAVs and direct MP3 downloads
         run: node scripts/test-browser-first-smoke.mjs
+      - name: Test snap rails, 180p source formats and streaming progress in Chromium
+        run: node scripts/test-social-quality-browser.mjs
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: browser-first-failure
           path: |
             browser-first-failure.png
+            social-quality-failure.png
             preview.log
           if-no-files-found: ignore

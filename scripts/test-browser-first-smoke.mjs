@@ -83,7 +83,7 @@ try{
  await page.route('https://files.example.org/media/test-800p.mp4',route=>route.fulfill({status:200,contentType:'video/mp4',headers:{'access-control-allow-origin':'*','content-length':String(mp4.length)},body:mp4}))
  await page.getByRole('textbox',{name:/Social media video URL/}).fill('https://files.example.org/media/test-800p.mp4')
  await page.getByRole('button',{name:/Analyze/}).click()
- await page.getByText('Original MP4 file',{exact:false}).waitFor({state:'visible',timeout:25_000})
+ await page.locator('input[aria-label="MP4 source resolution"]').waitFor({state:'attached',timeout:25_000})
  const mp4Save=page.waitForEvent('download',{timeout:60_000})
  await page.getByRole('button',{name:/Download MP4/}).click()
  const mp4Download=await mp4Save

@@ -152,10 +152,11 @@ export async function inspectDirectMedia(link:{url:string;filename:string;kind:'
  * bytes. Never buffer an unbounded response in Chrome memory.
  */
 export async function chooseServerSaveDestination(filename:string,kind:MediaKind):Promise<FileSystemFileHandle|null>{
- const picker=(window as Window&{showSaveFilePicker?:(options:unknown)=>Promise<FileSystemFileHandle>}).showSaveFilePicker
+ const browser=window as Window&{showSaveFilePicker?:(options:unknown)=>Promise<FileSystemFileHandle>}
+ const picker=browser.showSaveFilePicker
  if(!window.isSecureContext||typeof picker!=='function')return null
  try{
-  return await picker({suggestedName:filename,types:[{description:kind.toUpperCase()+' media',accept:{[kind==='mp3'?'audio/mpeg':'video/mp4']:[kind==='mp3'?'.mp3':'.mp4']}}]})
+  return await browser.showSaveFilePicker!({suggestedName:filename,types:[{description:kind.toUpperCase()+' media',accept:{[kind==='mp3'?'audio/mpeg':'video/mp4']:[kind==='mp3'?'.mp3':'.mp4']}}]})
  }catch(error){
   if((error as Error)?.name==='AbortError')throw new DOMException('Cancelled','AbortError')
   return null

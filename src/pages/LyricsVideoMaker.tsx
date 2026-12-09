@@ -1,8 +1,8 @@
 import {useEffect,useMemo,useRef,useState,type ChangeEvent} from 'react'
 import Seo from '../components/Seo'
 import SiteShell from '../components/SiteShell'
-import {activeLineIndex,downloadBlob,drawLyrics,editLine,fromWordCues,lyricFormats,lyricThemes,parseLyricText,romanize,renderLyricMp4,stamp,wordsText,type Aspect,type LyricLine,type Theme} from '../services/lyricsVideo'
-import {transcribeLyrics,type TranscriptionProgress} from '../services/lyricsTranscription'
+import {activeLineIndex,downloadBlob,drawLyrics,editLine,fromWordCues,lyricFormats,lyricThemes,parseLyricText,renderLyricMp4,stamp,wordsText,type Aspect,type LyricLine,type Theme} from '../services/lyricsVideo'
+import {transcribeLyrics,type LyricLanguage,type TranscriptionProgress} from '../services/lyricsTranscription'
 import '../styles/lyrics-video.css'
 
 const limitSeconds=10*60
@@ -18,8 +18,9 @@ export default function LyricsVideoMaker(){
  const [title,setTitle]=useState(''),[lines,setLines]=useState<LyricLine[]>([]),[plain,setPlain]=useState('')
  const [theme,setTheme]=useState<Theme>('midnight'),[aspect,setAspect]=useState<Aspect>('landscape'),[offset,setOffset]=useState(0)
  const [time,setTime]=useState(0),[playing,setPlaying]=useState(false),[status,setStatus]=useState(''),[warning,setWarning]=useState('')
+ const [language,setLanguage]=useState<LyricLanguage>('hi')
  const [aiProgress,setAiProgress]=useState<TranscriptionProgress|null>(null)
- const [busy,setBusy]=useState<'load'|'ai'|'render'|null>(null),[percent,setPercent]=useState(0),[estimated,setEstimated]=useState(false)
+ const [busy,setBusy]=useState<'load'|'ai'|'render'|null>(null),[percent,setPercent]=useState(0)
  const canvasRef=useRef<HTMLCanvasElement>(null),audioRef=useRef<HTMLAudioElement>(null),cancelRef=useRef<AbortController|null>(null)
  const format=lyricFormats[aspect]
  const duration=buffer?.duration||0,current=useMemo(()=>activeLineIndex(lines,time+offset),[lines,time,offset])
@@ -36,7 +37,7 @@ export default function LyricsVideoMaker(){
  const load=async(event:ChangeEvent<HTMLInputElement>)=>{
   const chosen=event.target.files?.[0];if(!chosen)return
   if(chosen.size>85*1024*1024){setWarning('Choose a file below 85 MB for browser processing.');return}
-  cancelRef.current?.abort();setBusy('load');setWarning('');setStatus('Decoding audio locally…');setUrl('');setLines([]);setTime(0);setPlain('')
+  cancelRef.current?.abort();setBusy('load');setWarning('');setStatus('Decoding audio locally…');setUrl('');setLines([]);setTime(0);setPlain('');setOffset(0)
   try{
    const ctx=new AudioContext();let decoded:AudioBuffer
    try{decoded=await ctx.decodeAudioData(await chosen.arrayBuffer())}finally{await ctx.close()}
@@ -47,18 +48,18 @@ export default function LyricsVideoMaker(){
   }catch(e){setBuffer(null);setFile(null);setStatus('');setWarning(errorText(e))}
   finally{setBusy(null)}
  }
- const paste=()=>{if(!buffer)return;const result=parseLyricText(plain,duration);setLines(result.lines);setEstimated(true);setStatus('Lyric lines added. Word timings are estimated; preview and correct them before export.');setWarning('')}
+ const paste=()=>{if(!buffer)return;const result=parseLyricText(plain,duration);setLines(result.lines);setStatus('Lyrics added. Untimed lines use approximate placement; check and set the line times before export.');setWarning('')}
  const ai=async()=>{
   if(!buffer||busy)return
   const c=new AbortController();cancelRef.current=c;setBusy('ai');setWarning('');setStatus('');setAiProgress({phase:'loading',detail:'Preparing audio locally…'})
   try{
    const audio=await downsample(buffer)
    if(c.signal.aborted)return
-   const words=await transcribeLyrics(audio,c.signal,setAiProgress)
+   const words=await transcribeLyrics(audio,language,c.signal,setAiProgress)
    const generated=fromWordCues(words,duration)
-   if(!generated.length)throw Error('No clear timed vocals were found. Try a track with clearer vocals.')
-   setLines(generated);setEstimated(false);setPlain(generated.map(wordsText).join('\n'))
-   setStatus('Lyrics synced. Play the preview to check the words before export.')
+   if(!generated.length)throw Error('Audixo could not find reliable timed vocals in this audio. Try a clearer vocal clip or import a timed .LRC file.')
+   setLines(generated);setPlain(generated.map(wordsText).join('\n'))
+   setStatus(generated.some(line=>!line.wordTiming)?'Roman-script draft ready. Some or all lines have line timing only. Check them against the vocals.':'Roman-script lyrics draft ready. Play the preview and check the words against the vocals before exporting.')
   }catch(e){if(!c.signal.aborted)setWarning(errorText(e))}
   finally{
    if(cancelRef.current===c){cancelRef.current=null;setBusy(null);setAiProgress(null)}
@@ -69,9 +70,8 @@ export default function LyricsVideoMaker(){
   setStatus(busy==='ai'?'Lyrics generation cancelled. You can try again.':'Export cancelled. Your lyric edits are still here.')
   setAiProgress(null);setBusy(null)
  }
- const importLrc=async(e:ChangeEvent<HTMLInputElement>)=>{const chosen=e.target.files?.[0];if(chosen&&buffer){const text=await chosen.text();setPlain(text);const result=parseLyricText(text,duration);setLines(result.lines);setEstimated(true);setStatus('LRC imported. Line times retained; individual word timings are estimated.');setWarning('')}}
+ const importLrc=async(e:ChangeEvent<HTMLInputElement>)=>{const chosen=e.target.files?.[0];if(chosen&&buffer){const text=await chosen.text();setPlain(text);const result=parseLyricText(text,duration);setLines(result.lines);setStatus('LRC imported. Line times retained; no word timing was provided.');setWarning('')}}
  const changeLine=(index:number,patch:{start?:number;end?:number;text?:string})=>setLines(old=>old.map((l,i)=>i===index?editLine(l,patch,duration):l))
- const roman=()=>{setLines(old=>old.map(l=>({...l,words:l.words.map(w=>({...w,text:romanize(w.text)}))})));setStatus('Approximate Latin transliteration applied. Review spellings, especially Urdu and Punjabi.')}
  const startExport=async()=>{
   if(!buffer||!lines.length||busy)return
   const c=new AbortController();cancelRef.current=c;setBusy('render');setPercent(0);setWarning('');setStatus('Preparing local MP4 export…')
@@ -89,27 +89,30 @@ export default function LyricsVideoMaker(){
   <header className="ax-lyrics-hero"><div><span className="ax-lyrics-kicker">AUDIXO / CREATIVE TOOLS</span><h1>Turn your sound into<br/><em>a lyric video.</em></h1><p>Choose a song, sync the lyrics, and export a word-by-word video. Your song stays on this device.</p></div><span className="ax-lyrics-hint">AUDIO → WORDS → MOTION → MP4</span></header>
   <div className="ax-lyrics-grid">
    <section className="ax-lyrics-work" aria-label="Lyrics video setup">
-    <section className="ax-lyrics-panel"><div className="ax-lyrics-heading"><b>01</b><div><h2>Your audio</h2><p>MP3, WAV or another browser-supported audio file · Up to 10 minutes</p></div></div>
+    <section className="ax-lyrics-panel"><div className="ax-lyrics-heading"><b>01</b><div><h2>Your audio</h2><p>MP3, WAV or similar · Up to 10 minutes</p></div></div>
      <label className="ax-lyrics-upload"><input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg" onChange={e=>void load(e)} disabled={busy!==null}/><span>♫</span><strong>{file?.name||'Choose an audio file'}</strong><small>{file?stamp(duration)+' · audio stays on this device':'Select a song from your device'}</small></label>
      {file&&<label className="ax-lyrics-field">Video title<input value={title} onChange={e=>setTitle(e.target.value.slice(0,100))}/></label>}
     </section>
-    <section className="ax-lyrics-panel"><div className="ax-lyrics-heading"><b>02</b><div><h2>Lyrics &amp; timing</h2><p>Generate synced lyrics straight from your song.</p></div></div>
+    <section className="ax-lyrics-panel"><div className="ax-lyrics-heading"><b>02</b><div><h2>Lyrics &amp; timing</h2><p>Transcribe the vocals in Roman script. First use downloads the model to your device.</p></div></div>
+     <label className="ax-lyrics-field ax-lyrics-language">Song language<select value={language} onChange={e=>setLanguage(e.target.value as LyricLanguage)} disabled={busy!==null}>
+      <option value="hi">Haryanvi / Hindi</option><option value="ur">Urdu</option><option value="pa">Punjabi</option><option value="en">English</option><option value="ar">Arabic</option><option value="fr">French</option><option value="pt">Portuguese</option><option value="es">Spanish</option>
+     </select><small>{language==='hi'?'Uses Hindi recognition as a starting point for Haryanvi. Check dialect spellings in preview.':'Output uses Roman script. The original language is kept.'}</small></label>
      <button className="ax-lyrics-generate" disabled={!buffer||busy!==null} onClick={()=>void ai()}>✦ {busy==='ai'?'Generating lyrics…':lines.length?'Regenerate lyrics':'Start lyrics'}</button>
      {aiProgress&&<div className="ax-lyrics-activity" role="status"><strong>{aiProgress.phase==='loading'?'01 · Prepare engine':'02 · Sync lyrics'}</strong><span>{aiProgress.detail}</span>{aiProgress.percent!==undefined&&<progress max={100} value={aiProgress.percent}/>}<button onClick={cancel}>Cancel generation</button></div>}
      {!busy&&warning&&<p className="ax-lyrics-error" role="alert">{warning}</p>}
      <details className="ax-lyrics-advanced"><summary>Manual lyrics &amp; timing</summary>
-     <div className="ax-lyrics-actions"><label className={'ax-lyrics-pick'+(!buffer?' disabled':'')}>Import .LRC<input type="file" accept=".lrc,.txt,text/plain" disabled={!buffer||busy!==null} onChange={e=>void importLrc(e)}/></label><button disabled={!lines.length||busy!==null} onClick={roman}>Romanize text</button></div>
+     <div className="ax-lyrics-actions"><label className={'ax-lyrics-pick'+(!buffer?' disabled':'')}>Import .LRC<input type="file" accept=".lrc,.txt,text/plain" disabled={!buffer||busy!==null} onChange={e=>void importLrc(e)}/></label></div>
      <label className="ax-lyrics-field">Or paste lyrics (one line per row; optional [mm:ss.xx] timestamps)<textarea rows={5} placeholder={'Dil diyan gallan\nKarange naal naal beh ke\n\nOr paste timed [00:12.40] lines…'} value={plain} onChange={e=>setPlain(e.target.value)} disabled={!buffer||busy!==null}/></label>
-     <div className="ax-lyrics-actions"><button onClick={paste} disabled={!plain.trim()||!buffer||busy!==null}>Apply pasted lyrics</button><small>AI recognition and transliteration are approximate. Singing and mixed-language songs may need manual correction.</small></div>
-     {lines.length>0&&<><div className="ax-lyrics-subhead"><h3>Edit synced lines</h3><span>{lines.length} lines · {estimated?'estimated word timing':'AI timing draft'}</span></div>
+     <div className="ax-lyrics-actions"><button onClick={paste} disabled={!plain.trim()||!buffer||busy!==null}>Apply pasted lyrics</button><small>For the exact words, correct the draft while listening. Matching word counts keep their timestamps; changed word counts use line timing only.</small></div>
+     </details>
+     {lines.length>0&&<><div className="ax-lyrics-subhead"><h3>Review &amp; correct lyrics</h3><span>{lines.length} lines · {lines.every(line=>line.wordTiming)?'word timing draft':'includes line-only timing'}</span></div>
       <div className="ax-lyrics-lines">{lines.map((line,i)=><div key={line.id} className={'ax-lyrics-row'+(i===current?' active':'')}>
-       <button className="ax-lyrics-jump" onClick={()=>{if(audioRef.current){audioRef.current.currentTime=line.start;setTime(line.start)}}} title="Seek to this line">▶</button>
+       <button className="ax-lyrics-jump" onClick={()=>{if(audioRef.current){const target=Math.max(0,Math.min(duration,line.start-offset));audioRef.current.currentTime=target;setTime(target)}}} title="Seek to this line">▶</button>
        <label>Start <input aria-label={'Line '+(i+1)+' start seconds'} type="number" min="0" max={duration} step=".1" value={Number(line.start.toFixed(2))} onChange={e=>changeLine(i,{start:Number(e.target.value)})}/></label>
        <label>End <input aria-label={'Line '+(i+1)+' end seconds'} type="number" min="0" max={duration} step=".1" value={Number(line.end.toFixed(2))} onChange={e=>changeLine(i,{end:Number(e.target.value)})}/></label>
-       <input aria-label={'Line '+(i+1)+' text'} value={wordsText(line)} onChange={e=>changeLine(i,{text:e.target.value})}/>
+       <input key={wordsText(line)} aria-label={'Line '+(i+1)+' text'} defaultValue={wordsText(line)} onBlur={e=>{if(e.target.value!==wordsText(line))changeLine(i,{text:e.target.value})}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/>
        <button aria-label={'Delete line '+(i+1)} title="Delete line" onClick={()=>setLines(old=>old.filter((_,j)=>j!==i))}>×</button>
       </div>)}</div></>}
-     </details>
     </section>
     <section className="ax-lyrics-panel"><div className="ax-lyrics-heading"><b>03</b><div><h2>Export settings</h2><p>Choose a static frame and the video dimensions.</p></div></div>
      <div className="ax-lyrics-options"><div><strong>Static theme</strong><div className="ax-lyrics-themes">{(Object.entries(lyricThemes) as [Theme,typeof lyricThemes[Theme]][]).map(([key,look])=><button key={key} aria-pressed={theme===key} onClick={()=>setTheme(key)}><span style={{background:'linear-gradient(130deg,'+look.colors[0]+','+look.colors[1]+')',color:look.colors[2]}}>Aa<i/></span><strong>{look.name}</strong></button>)}</div></div><div><strong>Aspect ratio</strong><div className="ax-lyrics-aspects">{(Object.entries(lyricFormats) as [Aspect,typeof lyricFormats[Aspect]][]).map(([key,mode])=><button key={key} aria-pressed={aspect===key} onClick={()=>setAspect(key)}><i className={key}/><b>{mode.ratio}</b><span>{mode.name}</span></button>)}</div></div>
@@ -124,7 +127,7 @@ export default function LyricsVideoMaker(){
     <div className={'ax-lyrics-screen '+aspect}><canvas width={format.width} height={format.height} ref={canvasRef}/></div>
     <audio ref={audioRef} src={url||undefined} onTimeUpdate={e=>setTime(e.currentTarget.currentTime)} onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} preload="metadata"/>
     <div className="ax-lyrics-transport"><button aria-label={playing?'Pause preview':'Play preview'} onClick={toggle} disabled={!buffer}>{playing?'❚❚':'▶'}</button><span>{stamp(time)}</span><input aria-label="Seek song" type="range" min="0" max={Math.max(.1,duration)} step=".05" value={time} onChange={e=>{if(audioRef.current){audioRef.current.currentTime=Number(e.target.value);setTime(Number(e.target.value))}}} disabled={!buffer}/><span>{stamp(duration)}</span></div>
-    <p className="ax-lyrics-preview-note">Active words light up in the preview. Adjust lyrics, start/end times and the sync offset before export.</p>
+    <p className="ax-lyrics-preview-note">Words highlight only when word timings exist. Listen and adjust the lyrics or sync offset before exporting.</p>
    </aside>
   </div>
  </main></SiteShell>

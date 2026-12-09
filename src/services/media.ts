@@ -30,7 +30,7 @@ export async function mediaRequest<T>(action:'health'|'meta'|'start',body:Record
  const method=action==='health'?'GET':'POST'
  let response:Response
  try{response=await fetch(`/api/media?action=${action}`,{method,headers:method==='POST'?{'Content-Type':'application/json'}:undefined,body:method==='POST'?JSON.stringify(body):undefined,cache:'no-store',signal})}
- catch(error){if(signal?.aborted)throw error;throw new MediaServiceError('This Vercel media function is unreachable. Try again.','NETWORK_ERROR')}
+ catch(error){if(signal?.aborted)throw error;throw new MediaServiceError('Audixo could not reach the media service. Check your connection and retry.','NETWORK_ERROR')}
  const data=await response.json().catch(()=>null)
  if(!data||typeof data!=='object')throw new MediaServiceError('Media function returned an unexpected response.','INVALID_RESPONSE',response.status)
  if(!response.ok)throw new MediaServiceError(String(data.error||'Unable to process video.'),String(data.code||'MEDIA_ERROR'),response.status)
@@ -40,7 +40,7 @@ export function explainMediaError(error:unknown):string{
  if(error instanceof DOMException&&error.name==='AbortError')return 'Operation cancelled.'
  if(error instanceof MediaServiceError){
   if(error.code==='MEMORY_LIMIT')return 'This file exceeds the safe browser processing limit. Try a shorter file on desktop.'
-  if(error.status===503)return 'Media function or converter is unavailable on Vercel. Check deployment function logs.'
+  if(error.status===503)return 'The media service is temporarily unavailable. Please try again later.'
   if(error.status===504)return 'This platform took too long to respond. Try another public link.'
  }
  return error instanceof Error?error.message:'Media conversion failed. Please try again.'

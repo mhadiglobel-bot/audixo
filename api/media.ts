@@ -19,7 +19,11 @@ function mediaHeaders(format:'mp3'|'mp4',name:string,res:Res){
 async function streamMedia(req:Req,res:Res,rawToken:unknown){
  checkReady();const token=readToken(rawToken)
  const selector=token.format==='mp3'?'bestaudio/best':qualitySelector(Number(token.quality))
- const media=await extract(token.url,selector)
+ let media
+ try{media=await extract(token.url,selector)}catch(error){
+  if(token.format==='mp4'&&error instanceof ExtractorError&&/requested format is not available|no video formats/i.test(error.message))throw new HttpError(409,'This resolution is no longer available. Analyze the link again to choose another.')
+  throw error
+ }
  if(media?.is_live)throw new HttpError(422,'Live streams cannot be converted.')
  const {video,audio}=await selectStreams(media,token.format)
  if(token.format==='mp4'&&Number(video?.height)!==Number(token.quality))throw new HttpError(409,`Source resolution changed. The requested ${token.quality}p is unavailable; please analyze again.`)
@@ -59,12 +63,17 @@ async function streamMedia(req:Req,res:Res,rawToken:unknown){
   await addInput(audio)
   args.push('-map','0:a:0','-vn','-c:a','libmp3lame','-b:a',String(token.bitrate)+'k','-id3v2_version','3','-f','mp3','pipe:1')
  }else{
-  if(!video)throw new HttpError(422,'This post has no usable MP4 video stream.')
+  if(!video)throw new HttpError(422,'This post has no usable video stream.')
   await addInput(video)
   if(audio&&audio.url!==video.url)await addInput(audio)
   args.push('-map','0:v:0')
   if(audio)args.push('-map',audio.url===video.url?'0:a:0?':'1:a:0?')
-  args.push('-c:v','copy','-c:a','aac','-b:a','160k','-movflags','frag_keyframe+empty_moov+default_base_moof','-f','mp4','pipe:1')
+  // MP4 is a container, not a guarantee of playback. VP9/AV1/HEVC in
+  // MP4 can fail in Windows players and some phones, so convert to AVC.
+  if(/^avc|^h264/i.test(video.vcodec))args.push('-c:v','copy')
+  else args.push('-c:v','libx264','-preset','ultrafast','-tune','fastdecode','-crf','21','-pix_fmt','yuv420p','-threads:v','2','-vf','pad=ceil(iw/2)*2:ceil(ih/2)*2','-force_key_frames','expr:gte(t,n_forced*2)')
+  if(audio)args.push('-c:a',/^(aac|mp4a)/i.test(audio.acodec)?'copy':'aac',...(/^(aac|mp4a)/i.test(audio.acodec)?[]:['-b:a','160k']))
+  args.push('-movflags','frag_keyframe+empty_moov+default_base_moof','-f','mp4','pipe:1')
  }
  const name=String(media.title||'Social video')
  return await new Promise<void>((resolve,reject)=>{

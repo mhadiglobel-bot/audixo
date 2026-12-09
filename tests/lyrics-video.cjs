@@ -56,3 +56,31 @@ assert.deepEqual(editLine(draft[0],{text:'tanne piyar sai'},10).words.map(({star
 assert.equal(editLine(draft[0],{text:'tanne sai'},10).wordTiming,false)
 
 assert.equal(fromWordCues([{text:'सै',timestamp:[2,3],level:'line'}],5)[0].wordTiming,false,'A line-only cue must never be shown as a verified word cue even for a single word')
+
+const {alignLyricReference}=context.module.exports
+const reference=alignLyricReference('dil mera\nstay with me',fromWordCues([
+ {text:'dil',timestamp:[2,2.28]},{text:'meera',timestamp:[2.3,2.6]},
+ {text:'stay',timestamp:[4,4.3]},{text:'with',timestamp:[4.3,4.6]},{text:'me',timestamp:[4.6,4.75]},
+],8))
+assert.equal(reference.length,2)
+assert.equal(wordsText(reference[0]),'dil mera')
+assert.equal(reference[1].words[1].start,4.3)
+assert.equal(alignLyricReference('fully unrelated text',reference),null)
+assert.equal(romanize("I'm here. ਮੈਂ ਤੇਰਾ ਹਾਂ। मला काय आहे؟ تم ساتھ ہو۔"),"I'm here. main tera haan. mala kaay aahe? tum saath ho.")
+const signalContext={module:{exports:{}},exports:{},console}
+signalContext.exports=signalContext.module.exports
+const signalSource=fs.readFileSync(path.join(__dirname,'..','src','services','lyricsSignal.ts'),'utf8')
+vm.runInNewContext(ts.transpileModule(signalSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,signalContext)
+const {cropModelCues}=signalContext.module.exports
+const pcm=Float32Array.from({length:16*16000},(_,i)=>i>=7.9*16000?0.02:0)
+const detected=cropModelCues([
+ {text:'[Music]',timestamp:[0,8]},
+ {text:'false first word',timestamp:[0,8.7]},
+ {text:'dil',timestamp:[8.7,9.15]},
+ {text:'mera',timestamp:[9.17,9.42]},
+],pcm,0,0,16,'word')
+assert.equal(detected.length,2)
+assert.equal(detected[0].timestamp[0],8.7)
+const phrase=cropModelCues([{text:'dil mera',timestamp:[2,11]}],pcm,0,0,14,'line')
+assert.equal(phrase[0].level,'line')
+assert.ok(phrase[0].timestamp[0]>7.85)

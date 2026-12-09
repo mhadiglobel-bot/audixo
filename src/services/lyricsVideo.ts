@@ -19,12 +19,12 @@ const clean=(s:string)=>String(s||'').replace(/\s+/g,' ').trim()
 const letters:Record<string,string>={
  'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'yo','ж':'zh','з':'z','и':'i','й':'y','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'kh','ц':'ts','ч':'ch','ш':'sh','щ':'shch','ъ':'','ы':'y','ь':'','э':'e','ю':'yu','я':'ya',
  'ا':'a','آ':'aa','أ':'a','إ':'i','ب':'b','پ':'p','ت':'t','ٹ':'t','ث':'s','ج':'j','چ':'ch','ح':'h','خ':'kh','د':'d','ڈ':'d','ذ':'z','ر':'r','ڑ':'r','ز':'z','ژ':'zh','س':'s','ش':'sh','ص':'s','ض':'z','ط':'t','ظ':'z','ع':'a','غ':'gh','ف':'f','ق':'q','ک':'k','ك':'k','گ':'g','ل':'l','م':'m','ن':'n','ں':'n','و':'o','ؤ':'o','ہ':'h','ھ':'h','ه':'h','ء':'','ی':'i','ي':'i','ے':'e','ئ':'i','ِ':'i','ُ':'u','َ':'a','ْ':'',
- 'अ':'a','आ':'aa','इ':'i','ई':'ee','उ':'u','ऊ':'oo','ए':'e','ऐ':'ai','ओ':'o','औ':'au','क':'k','ख':'kh','ग':'g','घ':'gh','च':'ch','छ':'chh','ज':'j','झ':'jh','ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','त':'t','थ':'th','द':'d','ध':'dh','न':'n','प':'p','फ':'ph','ब':'b','भ':'bh','म':'m','य':'y','र':'r','ल':'l','व':'v','श':'sh','ष':'sh','स':'s','ह':'h','ा':'aa','ि':'i','ी':'ee','ु':'u','ू':'oo','े':'e','ै':'ai','ो':'o','ौ':'au','ं':'n','ः':'h','्':'',
+ 'अ':'a','आ':'aa','इ':'i','ई':'ee','उ':'u','ऊ':'oo','ए':'e','ऐ':'ai','ओ':'o','औ':'au','क':'k','ख':'kh','ग':'g','घ':'gh','च':'ch','छ':'chh','ज':'j','झ':'jh','ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','त':'t','थ':'th','द':'d','ध':'dh','न':'n','प':'p','फ':'ph','ब':'b','भ':'bh','म':'m','य':'y','र':'r','ल':'l','व':'v','श':'sh','ष':'sh','स':'s','ह':'h','ळ':'l','ऋ':'ri','ृ':'ri','ॅ':'e','ॉ':'o','ा':'aa','ि':'i','ी':'ee','ु':'u','ू':'oo','े':'e','ै':'ai','ो':'o','ौ':'au','ं':'n','ः':'h','्':'',
  'ਅ':'a','ਆ':'aa','ਇ':'i','ਈ':'ee','ਉ':'u','ਊ':'oo','ਏ':'e','ਐ':'ai','ਓ':'o','ਔ':'au','ਕ':'k','ਖ':'kh','ਗ':'g','ਘ':'gh','ਚ':'ch','ਛ':'chh','ਜ':'j','ਝ':'jh','ਟ':'t','ਠ':'th','ਡ':'d','ਢ':'dh','ਣ':'n','ਤ':'t','ਥ':'th','ਦ':'d','ਧ':'dh','ਨ':'n','ਪ':'p','ਫ':'ph','ਬ':'b','ਭ':'bh','ਮ':'m','ਯ':'y','ਰ':'r','ਲ':'l','ਵ':'v','ਸ਼':'sh','ਸ':'s','ਹ':'h','ੜ':'r','ਾ':'aa','ਿ':'i','ੀ':'ee','ੁ':'u','ੂ':'oo','ੇ':'e','ੈ':'ai','ੋ':'o','ੌ':'au','ੰ':'n','ਂ':'n','੍':''
 }
 const romanWords:Record<string,string>={
  'میں':'main','ہیں':'hain','ہے':'hai','تم':'tum','ہم':'hum','میرے':'mere','ٹھیک':'theek','ہوں':'hoon','آپ':'aap','یہ':'ye','وہ':'woh','دل':'dil','جان':'jaan','میرا':'mera','میری':'meri','تیرا':'tera','تیری':'teri','نہیں':'nahi','ہو':'ho','کو':'ko','کہ':'ke','کے':'ke','کی':'ki','کا':'ka','اور':'aur','پیار':'pyaar','ساتھ':'saath','دنیا':'duniya','رات':'raat','بات':'baat','تمہیں':'tumhein','مجھے':'mujhe',
- 'मैं':'main','में':'mein','हैं':'hain','है':'hai','से':'se','सेँ':'sen','था':'tha','थे':'the','थी':'thi','नहीं':'nahi','हूँ':'hoon','और':'aur','वो':'woh','ये':'ye','तू':'tu','तेरा':'tera','मेरा':'mera','दिल':'dil','क्या':'kya','ठीक':'theek','क्यों':'kyun','साथ':'saath','करता':'karta','रहता':'rehta','रहती':'rehti','सपना':'sapna','करूँ':'karoon','करूं':'karoon','प्यार':'pyaar','छोरा':'chhora','छोरी':'chhori','गाम':'gaam','सै':'sai','तन्ने':'tanne','मन्ने':'manne','घणा':'ghana',
+ 'मैं':'main','में':'mein','हैं':'hain','है':'hai','से':'se','सेँ':'sen','था':'tha','थे':'the','थी':'thi','नहीं':'nahi','हूँ':'hoon','और':'aur','वो':'woh','ये':'ye','तू':'tu','तेरा':'tera','मेरा':'mera','दिल':'dil','क्या':'kya','ठीक':'theek','क्यों':'kyun','साथ':'saath','करता':'karta','रहता':'rehta','रहती':'rehti','सपना':'sapna','करूँ':'karoon','करूं':'karoon','प्यार':'pyaar','छोरा':'chhora','छोरी':'chhori','गाम':'gaam','सै':'sai','तन्ने':'tanne','मन्ने':'manne','घणा':'ghana','मी':'mi','मला':'mala','माझा':'majha','माझी':'majhi','नाही':'nahi','आहे':'aahe','भाऊ':'bhau','काय':'kaay','आणि':'aani','पण':'pan','तुझं':'tujha','तुझ्या':'tujhya','ਪਿਆਰ':'pyaar','ਮੈਂ':'main','ਤੂੰ':'tu','ਨਹੀਂ':'nahi','ਹਾਂ':'haan','ਤੇਰਾ':'tera','ਮੇਰਾ':'mera',
 }
 const devaConsonants=/[क-हक़-य़]/
 const devaVowels=/[ािीुूृॅेैॉोौ]/
@@ -223,4 +223,42 @@ export async function renderLyricMp4(options:{
   return new Blob([target.buffer],{type:'video/mp4'})
  }catch(error){await output.cancel().catch(()=>{});throw error}
  finally{options.signal.removeEventListener('abort',cancel)}
+}
+
+// Align user-supplied words monotonically to real detected word cues. The
+// reference owns the spelling; the recognizer supplies timing, never text.
+export function alignLyricReference(reference:string,lines:LyricLine[]):LyricLine[]|null{
+ const rows=reference.split(/\r?\n/).map(s=>split(romanize(s))).filter(row=>row.length)
+ const written=rows.flat(),detected=lines.flatMap(line=>line.wordTiming?line.words:[])
+ if(!written.length||!detected.length||written.length>2200||detected.length>2400)return null
+ const key=(s:string)=>s.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g,'').replace(/([aeiou])\1+/g,'$1')
+ const sound=(s:string)=>s.replace(/([a-z])\1+/g,'$1').replace(/[aeiou]/g,'')
+ const a=written.map(key),b=detected.map(x=>key(x.text))
+ const ap=a.map(sound),bp=b.map(sound)
+ const matches=(i:number,j:number)=>!!a[i]&&(a[i]===b[j]||ap[i].length>=3&&a[i].length>=4&&b[j].length>=4&&ap[i]===bp[j])
+ const width=b.length+1
+ const dp=new Uint16Array((a.length+1)*width)
+ for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--){
+  dp[i*width+j]=Math.max(dp[(i+1)*width+j],dp[i*width+j+1],matches(i,j)?1+dp[(i+1)*width+j+1]:0)
+ }
+ if(dp[0]<Math.ceil(a.length*.55))return null
+ const mapped=new Map<number,WordCue>()
+ for(let i=0,j=0;i<a.length&&j<b.length;){
+  if(matches(i,j)&&dp[i*width+j]===1+dp[(i+1)*width+j+1]){mapped.set(i,detected[j]);i++;j++}
+  else if(dp[i*width+j+1]>=dp[(i+1)*width+j])j++
+  else i++
+ }
+ let offset=0
+ const synced:LyricLine[]=[]
+ for(const row of rows){
+  const cues=row.map((_,i)=>mapped.get(offset+i))
+  const available=cues.filter((cue):cue is WordCue=>!!cue)
+  if(available.length<Math.min(row.length,2))return null
+  const start=available[0].start,end=available[available.length-1].end
+  if(end<=start||end-start>Math.max(16,row.length*1.5))return null
+  const wordTiming=available.length===row.length
+  synced.push({id:'reference-'+synced.length,start,end,wordTiming,words:row.map((text,i)=>({text,start:wordTiming?cues[i]!.start:start,end:wordTiming?cues[i]!.end:end}))})
+  offset+=row.length
+ }
+ return synced
 }

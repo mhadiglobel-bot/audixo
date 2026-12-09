@@ -1,7 +1,7 @@
 /** Only model/runtime assets are fetched; waveform samples never leave this browser. */
 export type LyricLanguage='hi'|'ur'|'pa'|'en'|'es'|'fr'|'ar'|'pt'
 export type TranscriptionInput={audio:Float32Array;language:LyricLanguage}
-export type RawWordCue={text:string;timestamp:[number|null,number|null]}
+export type RawWordCue={text:string;timestamp:[number|null,number|null];level?:'word'|'line'}
 export type TranscriptionProgress={phase:'loading'|'transcribing';detail:string;percent?:number}
 type WorkerReply=TranscriptionProgress|{phase:'done';words:RawWordCue[]}|{phase:'error';message:string}
 

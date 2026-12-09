@@ -44,7 +44,7 @@ assert.equal(cues[0].words[0].end,.03)
 assert.ok(Math.abs(editLine(cues[0],{end:.46},3).words[0].end-(.03*.46/.22))<1e-10)
 console.log('PASSED: square framing, 5 theme palettes, exact word timing, and invalid-cue filtering')
 
-assert.equal(romanize('तन्ने प्यार सै, मैं ठीक हूँ।'),'tanne pyaar sai, main theek hoon।')
+assert.equal(romanize('तन्ने प्यार सै, मैं ठीक हूँ।'),'tanne pyaar sai, main theek hoon.')
 assert.equal(romanize('تم میرے ساتھ ہو، میں ٹھیک ہوں۔'),'tum mere saath ho, main theek hoon.')
 const draft=fromWordCues([{text:'तन्ने',timestamp:[1,1.3]},{text:'प्यार',timestamp:[1.5,1.8]},{text:'सै',timestamp:[2,2.3]},{text:'This is a segment',timestamp:[4,5]},{text:'[Music]',timestamp:[6,7]}],10)
 assert.equal(draft.length,2)
@@ -54,3 +54,5 @@ assert.equal(draft[1].wordTiming,false,'segment timestamps must not be presented
 assert.equal(activeLineIndex(draft,3),-1)
 assert.deepEqual(editLine(draft[0],{text:'tanne piyar sai'},10).words.map(({start,end})=>[start,end]),draft[0].words.map(({start,end})=>[start,end]))
 assert.equal(editLine(draft[0],{text:'tanne sai'},10).wordTiming,false)
+
+assert.equal(fromWordCues([{text:'सै',timestamp:[2,3],level:'line'}],5)[0].wordTiming,false,'A line-only cue must never be shown as a verified word cue even for a single word')

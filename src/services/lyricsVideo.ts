@@ -50,11 +50,11 @@ function romanWord(word:string){
  }).join('')
 }
 export function romanize(input:string):string{
- return input.normalize('NFKC').replace(/[\p{L}\p{M}\u200c\u200d]+/gu,romanWord).replace(/،/g,',').replace(/۔/g,'.').replace(/؟/g,'?')
+ return input.normalize('NFKC').replace(/[\p{L}\p{M}\u200c\u200d]+/gu,romanWord).replace(/،/g,',').replace(/[۔।]/g,'.').replace(/؟/g,'?')
 }
 const split=(s:string)=>clean(s).split(/\s+/).filter(Boolean)
 const arrange=(text:string,start:number,end:number):WordCue[]=>split(romanize(text)).map(text=>({text,start,end}))
-export function fromWordCues(chunks:{text:string;timestamp:[number|null,number|null]}[],duration:number):LyricLine[]{
+export function fromWordCues(chunks:{text:string;timestamp:[number|null,number|null];level?:'word'|'line'}[],duration:number):LyricLine[]{
  const words:{cue:WordCue;precise:boolean}[]=[]
  for(const c of chunks){
   const [rawStart,rawEnd]=c.timestamp??[]
@@ -62,7 +62,7 @@ export function fromWordCues(chunks:{text:string;timestamp:[number|null,number|n
   const start=clamp(rawStart,0,duration),end=clamp(rawEnd,start,duration)
   const text=clean(romanize(c.text)).replace(/^[♫♪\s]+|[♫♪\s]+$/g,'')
   if(!/\p{L}/u.test(text)||end<=start||((text.startsWith('[')&&text.endsWith(']'))||(text.startsWith('(')&&text.endsWith(')'))))continue
-  words.push({cue:{text,start,end},precise:split(text).length===1})
+  words.push({cue:{text,start,end},precise:c.level!=='line'&&split(text).length===1})
  }
  words.sort((a,b)=>a.cue.start-b.cue.start)
  const lines:LyricLine[]=[]

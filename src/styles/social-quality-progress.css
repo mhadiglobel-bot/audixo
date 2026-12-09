@@ -122,10 +122,16 @@
 
 .ax106-snap-label{position:absolute;bottom:calc(100% + 12px);transform:translateX(-50%);white-space:nowrap;line-height:1.1;font-size:11px;font-weight:700;color:#383b43;pointer-events:none;font-variant-numeric:tabular-nums}
 .ax106-snap-label.is-selected{font-size:14px;font-weight:900;color:#0b0b0d}
-.ax-editor-bitrate{min-width:min(100%,240px);padding:3px 7px 2px}
+.ax27-export-dock .ax-editor-export-options{flex:1;display:flex;align-items:center;gap:14px 22px;min-width:0}
+.ax27-export-dock .ax-editor-format{width:auto;flex:0 0 auto;min-width:125px;color:#0b0b0d;font-size:12px;line-height:1.1;font-weight:900;letter-spacing:0}
+.ax-editor-bitrate{min-width:190px;padding:3px 7px 2px;flex:1 1 245px;max-width:400px}
 .ax-editor-bitrate>strong{font-size:12px;color:#0b0b0d;font-weight:900}
 .ax-editor-bitrate .ax106-snap{padding-inline:25px}
 .ax-editor-bitrate .ax106-snap-label:not(.is-selected){display:none}
-@media(max-width:680px){.ax106-snap-label:not(.is-selected){display:none}.ax106-snap{padding-inline:31px}}
+@media(max-width:680px){
+ .ax106-snap-label:not(.is-selected){display:none}
+ .ax106-snap{padding-inline:31px}
+ .ax27-export-dock .ax-editor-export-options{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px}
+ .ax-editor-bitrate{grid-column:1/-1;grid-row:2;min-width:0;max-width:none;width:100%;padding-inline:0}
+}
 .ax39-converter .ax106-quality > .ax106-foot{margin:10px 0 0;color:#424b59;text-align:left;font-size:12px;font-weight:650}
-.ax27-export-dock .ax-editor-bitrate{flex:1 1 230px;max-width:340px}

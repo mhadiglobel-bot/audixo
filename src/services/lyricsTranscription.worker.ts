@@ -29,18 +29,28 @@ self.onmessage=async(event:MessageEvent<TranscriptionInput>)=>{
   }
   transcriber=await init()
   notify({phase:'transcribing',detail:'Listening for vocals and identifying word timing…'})
-  const result=await transcriber(audio,{return_timestamps:'word',chunk_length_s:25,stride_length_s:4,task:'transcribe',language})
-  const words:RawWordCue[]=Array.isArray(result?.chunks)?result.chunks:[]
-  // Reject results assigned to digital silence, not quiet singing. Keep the
-  // model's actual offsets; do not distribute made-up cues over silence.
+  const settings={chunk_length_s:25,stride_length_s:4,task:'transcribe',language,max_new_tokens:300,no_repeat_ngram_size:4}
   const duration=audio.length/16000
-  const timed=words.filter(({text,timestamp})=>{
-   const [start,end]=timestamp??[]
-   if(start==null||end==null||!Number.isFinite(start)||!Number.isFinite(end)||start<0||start>=duration||end<=start||!text?.trim())return false
-   const from=Math.max(0,Math.floor((start-.035)*16000)),to=Math.min(audio.length,Math.ceil((end+.035)*16000))
-   for(let i=from;i<to;i+=4)if(Math.abs(audio[i])>.0006)return true
-   return false
-  })
+  // Drop unaligned, silent, or visibly looping outputs rather than inventing
+  // words to fill the gap. A segment fallback can provide real LINE cues.
+  const candidates=(result:any,level:'word'|'line'):RawWordCue[]=>{
+   const chunks:RawWordCue[]=Array.isArray(result?.chunks)?result.chunks:[]
+   return chunks.filter(({text,timestamp})=>{
+    const [start,end]=timestamp??[]
+    const value=text?.trim()||''
+    if(start==null||end==null||!Number.isFinite(start)||!Number.isFinite(end)||start<0||start>=duration||end<=start||!value||/(.)\1{5,}/u.test(value)||/(.{2,6})\1{4,}/u.test(value))return false
+    const from=Math.max(0,Math.floor((start-.035)*16000)),to=Math.min(audio.length,Math.ceil((end+.035)*16000))
+    for(let i=from;i<to;i+=4)if(Math.abs(audio[i])>.0006)return true
+    return false
+   }).map(c=>({...c,level}))
+  }
+  const result=await transcriber(audio,{...settings,return_timestamps:'word'})
+  let timed=candidates(result,'word')
+  if(!timed.length){
+   notify({phase:'transcribing',detail:'Word timing was unavailable. Checking for reliable line timing…'})
+   const phrases=await transcriber(audio,{...settings,return_timestamps:true})
+   timed=candidates(phrases,'line')
+  }
   self.postMessage({phase:'done',words:timed})
  }catch(error){console.warn('Local transcription failed:',error instanceof Error?error.message:'runtime error');self.postMessage({phase:'error',message:'The browser could not complete transcription. Check model access, free memory, and retry.'})}
  finally{try{await transcriber?.dispose?.()}catch{}}

@@ -57,9 +57,9 @@ export default function LyricsVideoMaker(){
    if(c.signal.aborted)return
    const words=await transcribeLyrics(audio,language,c.signal,setAiProgress)
    const generated=fromWordCues(words,duration)
-   if(!generated.length)throw Error('No clear timed vocals were found. Try a track with clearer vocals.')
+   if(!generated.length)throw Error('Audixo could not find reliable timed vocals in this audio. Try a clearer vocal clip or import a timed .LRC file.')
    setLines(generated);setPlain(generated.map(wordsText).join('\n'))
-   setStatus('Roman-script lyrics draft ready. Play the preview and check the words against the vocals before exporting.')
+   setStatus(generated.some(line=>!line.wordTiming)?'Roman-script draft ready. Some or all lines have line timing only. Check them against the vocals.':'Roman-script lyrics draft ready. Play the preview and check the words against the vocals before exporting.')
   }catch(e){if(!c.signal.aborted)setWarning(errorText(e))}
   finally{
    if(cancelRef.current===c){cancelRef.current=null;setBusy(null);setAiProgress(null)}

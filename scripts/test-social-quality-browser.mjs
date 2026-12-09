@@ -110,10 +110,13 @@ try{
  // Each unselected stop has a marker, and selected value sits above the thumb.
  assert.equal(await page.locator('.ax107-local-import').count(),0)
  assert.equal(await page.locator('.ax106-snap-marker').count(),4)
- const label=page.locator('.ax106-snap-label.is-selected'),thumb=page.locator('.ax106-snap-thumb')
- const lb=await label.boundingBox(),tb=await thumb.boundingBox()
- assert(lb.y+lb.height<tb.y)
- assert(Math.abs(lb.x+lb.width/2-tb.x-tb.width/2)<2)
+ const label=page.locator('.ax106-snap-label.is-selected')
+ // Measure both elements in a single frame, after the thumb transition.
+ await page.waitForFunction(()=>{
+  const label=document.querySelector('.ax106-snap-label.is-selected')?.getBoundingClientRect()
+  const thumb=document.querySelector('.ax106-snap-thumb')?.getBoundingClientRect()
+  return !!label&&!!thumb&&label.bottom<=thumb.top&&Math.abs(label.x+label.width/2-thumb.x-thumb.width/2)<2
+ },null,{timeout:4000})
  assert.equal(await label.evaluate(e=>getComputedStyle(e).color),'rgb(11, 11, 13)')
  assert.equal(await label.evaluate(e=>getComputedStyle(e).fontWeight),'900')
  const formatMotion=await page.locator('.ax107-format-switch').evaluate(e=>getComputedStyle(e,'::before').animationName)
